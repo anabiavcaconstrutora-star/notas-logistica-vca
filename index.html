@@ -205,6 +205,11 @@ button{cursor:pointer}
 .overlay{position:fixed;inset:0;z-index:50;background:rgba(2,4,3,.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px}
 .sheet{background:var(--surface);border:1px solid var(--line-2);border-radius:18px;width:min(960px,100%);max-height:calc(100% - 8px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px -20px rgba(0,0,0,.8)}
 .sheet.narrow{width:min(620px,100%)}
+.dr-top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;color:var(--muted);font-size:13.5px}
+.dr-sub{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:18px 0 8px;font-size:13.5px;color:var(--fg)}
+.dr-sub span{color:var(--muted);font-weight:600}
+[data-drill]{cursor:pointer}
+.seg-leg li[data-drill]:hover .k{color:var(--neon)}
 .bt-top{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
 .bt-top .field{min-width:200px;flex:1}
 .bt-list{display:grid;gap:12px}
@@ -1219,6 +1224,21 @@ html[data-theme="light"]{--c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a;--c4:#eda100;--c
 </button>
 
 <!-- Nova nota / editar -->
+<!-- Notas de um item do ranking -->
+<div class="overlay" id="mDrill" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mDrillTitle">
+    <div class="sheet-head">
+      <h3 id="mDrillTitle">Notas</h3>
+      <button class="icon-btn" type="button" data-close aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="sheet-body" id="drillBody"></div>
+    <div class="sheet-foot">
+      <button class="btn-ghost" type="button" id="drillFil" hidden>Filtrar o painel por isso</button>
+      <button class="btn-neon" type="button" data-close>Fechar</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="mForm" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mFormTitle">
     <div class="sheet-head">
@@ -1464,8 +1484,8 @@ function group(arr, keyFn) {
   const m = new Map();
   for (const n of arr) {
     const k = (keyFn(n) || '').trim() || 'Sem informação';
-    const g = m.get(k) || { k, total: 0, n: 0 };
-    g.total += +n.valor || 0; g.n++; m.set(k, g);
+    const g = m.get(k) || { k, total: 0, n: 0, notes: [] };
+    g.total += +n.valor || 0; g.n++; g.notes.push(n); m.set(k, g);
   }
   return [...m.values()].sort((a, b) => b.total - a.total);
 }
@@ -1632,6 +1652,7 @@ const allEvs = () => {
 };
 
 function render() {
+  if ($('#mDrill') && !$('#mDrill').hidden) setTimeout(renderDrill, 0);
   const nAp = S.notes.filter(n => n.status === 'a_pagar').length; const bd = $('#bdgNotas');
   if (bd) { bd.hidden = !nAp; bd.textContent = nAp > 99 ? '99+' : nAp; bd.title = nAp + ' a pagar'; }
   if (S.tab === 'eventos') return renderEventos();
@@ -1734,7 +1755,7 @@ function segParts(groups, dim, limit = 6) {
   const shown = groups.filter(g => g.raw && cm.has(g.id)).slice(0, limit);
   const rest = groups.filter(g => !shown.includes(g));
   const segs = shown.map(g => ({ k: g.k, total: g.total, n: g.n, slot: cm.get(g.id), notes: g.notes }));
-  if (rest.length) segs.push({ k: rest.length === 1 ? rest[0].k : `Outros (${rest.length})`, total: rest.reduce((a, x) => a + x.total, 0), n: rest.reduce((a, x) => a + x.n, 0), slot: null, notes: rest.length === 1 ? rest[0].notes : null, cats: rest.length > 1 ? rest.map(g => g.k) : null });
+  if (rest.length) segs.push({ k: rest.length === 1 ? rest[0].k : `Outros (${rest.length})`, total: rest.reduce((a, x) => a + x.total, 0), n: rest.reduce((a, x) => a + x.n, 0), slot: null, notes: rest.length === 1 ? rest[0].notes : null, cats: rest.length > 1 ? rest.map(g => g.k) : null , all: rest.flatMap(x => x.notes || []), subs: rest.length > 1 ? rest.filter(x => x.notes && x.notes.length) : null });
   return segs;
 }
 // Linha de detalhe sob cada fatia: quem recebeu (e o quê, quando é uma nota só) ou quais categorias foram agrupadas.
@@ -1749,23 +1770,52 @@ function segDetail(s) {
 function segBar(groups, total, dim, { limit = 6 } = {}) {
   if (!groups.length || !total) return '<p class="empty-mini">Sem lançamentos.</p>';
   const segs = segParts(groups, dim, limit);
-  return `<div class="seg-bar" role="img" aria-label="Composição por ${esc(DIMS[dim].label.toLowerCase())}">${segs.map(s => `<i style="flex:${Math.max(s.total, total * .006).toFixed(2)} 1 0;background:${slotVar(s.slot)}" data-tip="${esc(s.k)} · ${brl(s.total)} · ${Math.round(pctN(s.total, total))}%"></i>`).join('')}</div>
-    <ul class="seg-leg">${segs.map(s => `<li data-tip="${esc(s.k)} · ${s.n} ${s.n === 1 ? 'lançamento' : 'lançamentos'}"><i style="background:${slotVar(s.slot)}"></i><span class="k">${esc(s.k)}</span><span class="v">${brl(s.total)}</span><span class="p">${Math.round(pctN(s.total, total))}%</span>${segDetail(s) ? `<span class="d">${esc(segDetail(s))}</span>` : ''}</li>`).join('')}</ul>`;
+  const dr = x => { const nt = x.notes || x.all; return nt && nt.length ? ` data-drill="${drillReg(x.k, nt, { subs: x.subs })}"` : ''; };
+  return `<div class="seg-bar" role="img" aria-label="Composição por ${esc(DIMS[dim].label.toLowerCase())}">${segs.map(s => `<i style="flex:${Math.max(s.total, total * .006).toFixed(2)} 1 0;background:${slotVar(s.slot)}"${dr(s)} data-tip="${esc(s.k)} · ${brl(s.total)} · ${Math.round(pctN(s.total, total))}% · clique para ver as notas"></i>`).join('')}</div>
+    <ul class="seg-leg">${segs.map(s => `<li${dr(s)} data-tip="${esc(s.k)} · ${s.n} ${s.n === 1 ? 'lançamento' : 'lançamentos'} · clique para ver as notas"><i style="background:${slotVar(s.slot)}"></i><span class="k">${esc(s.k)}</span><span class="v">${brl(s.total)}</span><span class="p">${Math.round(pctN(s.total, total))}%</span>${segDetail(s) ? `<span class="d">${esc(segDetail(s))}</span>` : ''}</li>`).join('')}</ul>`;
+}
+const DRILL = new Map(); let drillSeq = 0, drillCur = '';
+function drillReg(title, notes, opts = {}) {
+  const id = 'd' + (++drillSeq);
+  DRILL.set(id, { title, ids: notes.map(n => n.id), subs: opts.subs ? opts.subs.map(x => ({ k: x.k, ids: x.notes.map(n => n.id) })) : null, dfil: opts.dfil || null });
+  if (DRILL.size > 400) DRILL.delete(DRILL.keys().next().value);
+  return id;
+}
+function openDrill(id) { if (!DRILL.has(id)) return; drillCur = id; renderDrill(); if ($('#mDrill').hidden) showModal('mDrill'); }
+function renderDrill() {
+  const d = DRILL.get(drillCur); if (!d) return;
+  const byId = new Map(S.notes.map(n => [n.id, n]));
+  const pick = ids => ids.map(i => byId.get(i)).filter(Boolean).sort((a, b) => (b.dataEmissao || b.mesRef || '').localeCompare(a.dataEmissao || a.mesRef || ''));
+  const all = pick(d.ids), tot = sum(all);
+  $('#mDrillTitle').textContent = d.title;
+  const lst = arr => `<div class="list">${arr.map(rowHTML).join('')}</div>`;
+  let body = `<div class="dr-top"><span>${all.length} ${all.length === 1 ? 'nota' : 'notas'}</span><strong style="color:var(--fg)">${brl(tot)}</strong></div>`;
+  if (!all.length) body += '<div class="empty"><h3>Nenhuma nota aqui</h3></div>';
+  else if (d.subs && d.subs.length) {
+    body += '<p class="bt-msg" style="margin:0 0 4px">Esse grupo junta itens menores. Veja o que tem dentro de cada um:</p>';
+    for (const sub of d.subs) { const ns = pick(sub.ids); if (ns.length) body += `<h4 class="dr-sub"><b>${esc(sub.k)}</b><span>${ns.length} ${ns.length === 1 ? 'nota' : 'notas'} · ${brl(sum(ns))}</span></h4>${lst(ns)}`; }
+  } else body += lst(all);
+  $('#drillBody').innerHTML = body;
+  const f = $('#drillFil'); const can = d.dfil && S.tab === 'dash'; f.hidden = !can;
+  if (can) f.textContent = norm(S.dash[d.dfil.dim]) === norm(d.dfil.val) ? 'Tirar o filtro do painel' : 'Filtrar o painel por isso';
 }
 function barsHTML(groups, total, { limit = 5, cls = '', of = 'do mês', dim = '' } = {}) {
   if (!groups.length) return '<p class="empty-mini">Sem lançamentos.</p>';
   let g = groups.slice(0, limit);
   if (groups.length > limit) {
     const rest = groups.slice(limit);
-    g.push({ k: `Outros (${rest.length})`, total: rest.reduce((a, x) => a + x.total, 0), n: rest.reduce((a, x) => a + x.n, 0), outros: true });
+    g.push({ k: `Outros (${rest.length})`, total: rest.reduce((a, x) => a + x.total, 0), n: rest.reduce((a, x) => a + x.n, 0), outros: true, notes: rest.flatMap(x => x.notes || []), subs: rest.filter(x => x.notes && x.notes.length) });
   }
   const max = Math.max(...g.map(x => x.total), 1);
   return `<div class="rk ${cls}">` + g.map((x, i) => {
     const pc = pctN(x.total, total);
     const tip = `${x.k} · ${brl(x.total)} · ${x.n} ${x.n === 1 ? 'nota' : 'notas'} · ${Math.round(pc)}% ${of}`;
     const inner = `<span class="rk-n">${x.outros ? '' : i + 1}</span><span class="rk-k">${esc(x.k)}</span><span class="rk-t"><i style="width:${Math.max(2, x.total / max * 100).toFixed(1)}%"></i></span><span class="rk-v">${brl(x.total)}</span><span class="rk-p">${Math.round(pc)}%</span>`;
-    if (x.outros) return `<div class="rk-r rk-oth" data-tip="${esc(tip)}">${inner}</div>`;
-    return dim && x.raw ? `<button type="button" class="rk-r rk-btn" data-dfil="${dim}" data-val="${esc(x.raw)}" data-tip="${esc(tip)} · clique para filtrar">${inner}</button>` : `<div class="rk-r" data-tip="${esc(tip)}">${inner}</div>`;
+    if (x.notes && x.notes.length) {
+      const did = drillReg(x.k, x.notes, { subs: x.outros ? x.subs : null, dfil: dim && x.raw ? { dim, val: x.raw } : null });
+      return `<button type="button" class="rk-r rk-btn${x.outros ? ' rk-oth' : ''}" data-drill="${did}" data-tip="${esc(tip)} · clique para ver as notas">${inner}</button>`;
+    }
+    return x.outros ? `<div class="rk-r rk-oth" data-tip="${esc(tip)}">${inner}</div>` : `<div class="rk-r" data-tip="${esc(tip)}">${inner}</div>`;
   }).join('') + '</div>';
 }
 function sparkSVG(vals, cur = vals.length - 1) {
@@ -2142,7 +2192,7 @@ async function onFile(file) {
 async function aiMode() { if (CFG.leituraAutomatica === false) return null; if (sb) return 'fn'; return CAP.sample ? 'sample' : null; }
 function setAI(state, html) {
   const el = $('#aiStatus'); el.hidden = false; el.className = 'ai-status ' + state;
-  el.innerHTML = `<span class="dot"></span><div class="grow">${html}<div style="color:var(--muted);font-size:10px;margin-top:3px">leitura v19-11-b</div></div>`;
+  el.innerHTML = `<span class="dot"></span><div class="grow">${html}<div style="color:var(--muted);font-size:10px;margin-top:3px">leitura v30-11-a</div></div>`;
   $('#drop').classList.toggle('scanning', state === 'reading');
 }
 function buildPrompt(pdfText) {
@@ -2585,6 +2635,11 @@ async function saveForm() {
   }
 }
 $('#btnSave').addEventListener('click', saveForm);
+$('#drillFil').addEventListener('click', () => {
+  const d = DRILL.get(drillCur); if (!d || !d.dfil) return;
+  const k = d.dfil.dim; S.dash[k] = norm(S.dash[k]) === norm(d.dfil.val) ? '' : d.dfil.val;
+  hideModal('mDrill'); renderDash();
+});
 
 /* ---------- várias notas de uma vez ---------- */
 const BT = { items: [], ctl: null, running: false, saving: false, seq: 0 };
@@ -3317,11 +3372,11 @@ function renderDash() {
     <div class="dgrid">
       <div class="panel c8"><div class="ph"><h3>Saída por mês</h3><div id="dashLeg"></div></div><div class="evo2" id="dashEvo"></div></div>
       <div class="panel c4"><div class="ph"><h3>Composição por categoria</h3></div>${segBar(groupDim(list, 'categoria'), total, 'categoria')}</div>
-      <div class="panel c6"><div class="ph"><h3>Por evento</h3><span class="ph-s">clique para filtrar</span></div>${barsHTML(groupDim(list, 'evento'), total, { limit: 8, of: 'do total', dim: D.evento ? '' : 'evento' })}</div>
-      <div class="panel c6"><div class="ph"><h3>Por empreendimento</h3><span class="ph-s">clique para filtrar</span></div>${barsHTML(groupDim(list, 'empreendimento'), total, { limit: 8, of: 'do total', dim: D.empreendimento ? '' : 'empreendimento' })}</div>
+      <div class="panel c6"><div class="ph"><h3>Por evento</h3><span class="ph-s">clique para ver as notas</span></div>${barsHTML(groupDim(list, 'evento'), total, { limit: 8, of: 'do total', dim: D.evento ? '' : 'evento' })}</div>
+      <div class="panel c6"><div class="ph"><h3>Por empreendimento</h3><span class="ph-s">clique para ver as notas</span></div>${barsHTML(groupDim(list, 'empreendimento'), total, { limit: 8, of: 'do total', dim: D.empreendimento ? '' : 'empreendimento' })}</div>
       <div class="panel c6"><div class="ph"><h3>Próximos vencimentos</h3></div>${dueList(list)}</div>
       <div class="panel c6"><div class="ph"><h3>Maiores fornecedores</h3></div>${barsHTML(groupDim(list, 'fornecedor'), total, { limit: 7, of: 'do total' })}</div>
-      ${S.notes.some(n => n.colaborador) ? `<div class="panel c12"><div class="ph"><h3>Por colaborador</h3><span class="ph-s">clique para filtrar</span></div>${barsHTML(groupDim(list, 'colaborador'), total, { limit: 8, of: 'do total', dim: D.colaborador ? '' : 'colaborador' })}</div>` : ''}
+      ${S.notes.some(n => n.colaborador) ? `<div class="panel c12"><div class="ph"><h3>Por colaborador</h3><span class="ph-s">clique para ver as notas</span></div>${barsHTML(groupDim(list, 'colaborador'), total, { limit: 8, of: 'do total', dim: D.colaborador ? '' : 'colaborador' })}</div>` : ''}
     </div>
     <h3 class="sec-title">Maiores lançamentos do recorte</h3>
     <div class="list">${list.length ? list.slice().sort((a, b) => (+b.valor || 0) - (+a.valor || 0)).slice(0, 6).map(rowHTML).join('') : '<div class="empty"><h3>Nenhum lançamento nesse recorte</h3><p>Mude os filtros acima para ver outros períodos, eventos ou empreendimentos.</p></div>'}</div>`;
@@ -3405,9 +3460,10 @@ function renderRel() {
 
 /* ---------- cliques e filtros das novas abas ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-tabgo],[data-ev],[data-evback],[data-evper],[data-evrep],[data-dm],[data-dfil],[data-dclear],[data-dashrep],[data-rdim],[data-relrep],[data-rsit],[data-preset]');
+  const t = e.target.closest('[data-drill],[data-tab],[data-tabgo],[data-ev],[data-evback],[data-evper],[data-evrep],[data-dm],[data-dfil],[data-dclear],[data-dashrep],[data-rdim],[data-relrep],[data-rsit],[data-preset]');
   if (!t || t.disabled) return;
   const ds = t.dataset;
+  if (ds.drill) { openDrill(ds.drill); return; }
   if (ds.tab || ds.tabgo) { setTab(ds.tab || ds.tabgo); return; }
   if ('evper' in ds) { S.evPer = ds.evper; renderEventos(); return; }
   if ('evback' in ds) { S.evSel = null; renderEventos(); return; }

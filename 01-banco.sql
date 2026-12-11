@@ -29,6 +29,8 @@ create table if not exists public.notas (
 -- se a tabela já existia sem as colunas novas
 alter table public.notas add column if not exists tipo_doc text default '';
 alter table public.notas add column if not exists vencimento date;
+alter table public.notas add column if not exists colaborador text default '';
+alter table public.notas add column if not exists rateio jsonb;               -- divisão entre setores
 create index if not exists notas_mes_ref_idx on public.notas (mes_ref);
 
 -- 2) Ajustes da equipe (eventos, empreendimentos, categorias, orçamento)

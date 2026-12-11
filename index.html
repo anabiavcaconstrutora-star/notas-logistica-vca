@@ -267,6 +267,32 @@ button{cursor:pointer}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;align-content:start}
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .field.span2{grid-column:1/-1}
+/* divisão entre setores (rateio) */
+.rt{border:1px solid var(--line-2);border-radius:14px;padding:12px 12px 10px;background:var(--surface-2)}
+.rt-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.rt-top small{font-size:11.5px;color:var(--muted);font-weight:600}
+.rt-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.8fr) minmax(0,1.3fr) 34px;gap:6px 8px;align-items:center}
+.rt-h{font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:0 2px}
+.rt-grid .in{width:100%;background:var(--bg);padding:9px 10px;font-size:13.5px}
+.rt-val{display:flex;align-items:center;background:var(--bg);border:1px solid var(--line-2);border-radius:11px;padding:0 10px}
+.rt-val span{font-size:12px;font-weight:800;color:var(--muted)}
+.rt-val input{border:0;background:none;width:100%;min-width:0;padding:9px 0 9px 6px;font-size:13.5px;font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums;outline:none}
+.rt-val:focus-within{border-color:var(--neon)}
+.rt-x{width:34px;height:36px;border-radius:9px;border:1px solid var(--line-2);background:transparent;color:var(--muted);font-size:14px;padding:0}
+.rt-x:hover{color:var(--danger);border-color:var(--danger)}
+.rt-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.rt-add{background:none;border:0;color:var(--neon);font-weight:800;font-size:13px;padding:4px 0}
+.rt-sum{font-size:12.5px;font-weight:700;color:var(--muted)}
+.rt-sum.ok{color:var(--good,#2fbf4a)}.rt-sum.bad{color:var(--warn)}
+.rt-list{display:flex;flex-direction:column;gap:4px;margin:0}
+.rt-list div{display:flex;justify-content:space-between;gap:12px}
+.rt-list span{color:var(--muted)}
+@media (max-width:640px){
+  .rt-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 34px}
+  .rt-h:nth-child(3){display:none}
+  .rt-grid .rt-row:not(:last-child) .rt-x{margin-bottom:6px}
+  .rt-grid .rt-colab{grid-column:1/3}
+}
 .field label,.field .label{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.02em;display:flex;align-items:center;gap:6px}
 .field .in{width:100%;background:var(--bg)}
 .field.ai .in{border-color:rgba(47,155,255,.45)}
@@ -1272,6 +1298,11 @@ html[data-theme="light"]{--c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a;--c4:#eda100;--c
           <label for="f-valor">Valor</label>
           <div class="money-in"><span>R$</span><input id="f-valor" inputmode="decimal" placeholder="0,00"></div>
         </div>
+        <div class="field span2 rt" data-f="rateio">
+          <div class="rt-top"><span class="label">Divisão entre setores</span><small>Opcional · preencha à mão quando o valor for dividido</small></div>
+          <div class="rt-grid" id="rtGrid"></div>
+          <div class="rt-foot"><button type="button" class="rt-add" id="rtAdd">+ Adicionar setor</button><span class="rt-sum" id="rtSum"></span></div>
+        </div>
         <div class="field" data-f="dataEmissao"><label for="f-data">Data do documento</label><input id="f-data" class="in" type="date"></div>
         <div class="field" data-f="mesRef"><label for="f-mes">Entra no mês</label><select id="f-mes" class="in"></select></div>
         <div class="field" data-f="tipoDoc"><label for="f-tipo">Tipo de documento</label><select id="f-tipo" class="in"></select></div>
@@ -1386,6 +1417,11 @@ html[data-theme="light"]{--c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a;--c4:#eda100;--c
         <textarea id="s-emps" class="in"></textarea>
       </div>
       <div class="set-sec">
+        <h4><label for="s-setores">Setores</label></h4>
+        <p>Um por linha. Aparecem na "Divisão entre setores" ao lançar uma nota. Para incluir um setor novo, é só escrever numa linha nova e salvar.</p>
+        <textarea id="s-setores" class="in" style="min-height:150px" placeholder="Ex.: FINANCEIRO"></textarea>
+      </div>
+      <div class="set-sec">
         <h4><label for="s-colabs">Colaboradores</label></h4>
         <p>Um nome por linha. Ao escanear uma nota, o sistema procura esses nomes no documento e preenche o campo Colaborador sozinho. Também aparecem como sugestão ao lançar a nota.</p>
         <textarea id="s-colabs" class="in" style="min-height:140px" placeholder="Ex.: Carlos Silva"></textarea>
@@ -1441,6 +1477,7 @@ const CDN = {
 };
 const DEFAULT_EVENTOS = ['LANÇAMENTO','ENTREGAS','EVENTO EXTRA','AÇÃO COMERCIAL','FEIRÃO CAIXA','MOTO ROCK','FIB - FESTIVAL DE INVERNO','VIAGEM DIRETORIA','CURSOS','TREINAMENTOS','VIAGEM EQUIPE','TRASLADOS FUNCIONÁRIOS','TRANSFERÊNCIA DE FUNCIONÁRIOS','AERONAVE VCA','CARRO LOCADO - AVARIAS','CONVIDADOS','TERRENISTAS'];
 const DEFAULT_CATS = ['Hospedagem','Alimentação','Combustível','Passagem aérea','Passagem rodoviária','Locação de veículo','Locação de casa temporária','Viagem aérea VCA','Manutenção','Seguro aeronave','Brindes','Rastreamento e tecnologia','Telefonia e internet','Pedágio e estacionamento','Material e suprimentos','Serviços de terceiros','Taxas e tarifas','Outros'];
+const DEFAULT_SETORES = ['ADMINISTRATIVO','MARKETING','LOGÍSTICA','NOVOS PROJETOS','CONTROLADORIA','CONTABILIDADE'];
 const DEFAULT_EMPS = ['VCA SERVIÇOS DE CONSTRUÇÃO LTDA','VCA CONSTRUTORA - MATRIZ','VCA DONA PETROLINA','VCA KAHAKAI ILHÉUS','VCA KAHAKAI BEACH HOUSE - PORTO SEGURO','VCA DON RESIDENCIAL JUAZEIRO','VCA LUGGI ALAGOINHAS'];
 const TIPOS_DOC = ['Nota fiscal (NF-e / DANFE)','Nota fiscal de serviço (NFS-e)','Cupom fiscal','Boleto','Comprovante de pagamento (PIX, TED, cartão)','Recibo','Fatura','Bilhete de passagem','Reserva / voucher de hospedagem','Contrato / locação','Outro'];
 const TIPO_CURTO = t => ({ 'Nota fiscal (NF-e / DANFE)': 'NF', 'Nota fiscal de serviço (NFS-e)': 'NFS', 'Cupom fiscal': 'Cupom', 'Boleto': 'Boleto', 'Comprovante de pagamento (PIX, TED, cartão)': 'Comprov.', 'Recibo': 'Recibo', 'Fatura': 'Fatura', 'Bilhete de passagem': 'Bilhete', 'Reserva / voucher de hospedagem': 'Reserva', 'Contrato / locação': 'Contrato' }[t] || 'Nº');
@@ -1517,13 +1554,15 @@ function toast(msg, kind = '') {
 /* ---------- armazenamento: Supabase (equipe) ---------- */
 const CFG = window.VCA_CONFIG || {};
 let sb = null;
-const COLS = { id: 'id', valor: 'valor', dataEmissao: 'data_emissao', mesRef: 'mes_ref', fornecedor: 'fornecedor', empreendimento: 'empreendimento', categoria: 'categoria', evento: 'evento', numero: 'numero', cnpj: 'cnpj', descricao: 'descricao', tipoDoc: 'tipo_doc', vencimento: 'vencimento', status: 'status', arquivo: 'arquivo', origem: 'origem', criadoEm: 'criado_em', atualizadoEm: 'atualizado_em', criadoPorEmail: 'criado_por_email', colaborador: 'colaborador' };
+const COLS = { id: 'id', valor: 'valor', dataEmissao: 'data_emissao', mesRef: 'mes_ref', fornecedor: 'fornecedor', empreendimento: 'empreendimento', categoria: 'categoria', evento: 'evento', numero: 'numero', cnpj: 'cnpj', descricao: 'descricao', tipoDoc: 'tipo_doc', vencimento: 'vencimento', status: 'status', arquivo: 'arquivo', origem: 'origem', criadoEm: 'criado_em', atualizadoEm: 'atualizado_em', criadoPorEmail: 'criado_por_email', colaborador: 'colaborador', rateio: 'rateio' };
+let rateioCol = null; // o banco já tem a coluna rateio?
 let colabCol = null; // o banco já tem a coluna colaborador? (null = ainda não sei)
-const toRow = n => { const r = {}; for (const [k, c] of Object.entries(COLS)) if (n[k] !== undefined) r[c] = n[k]; if (!r.colaborador && colabCol !== true) delete r.colaborador; if (!r.data_emissao) r.data_emissao = null; if (!r.vencimento) r.vencimento = null; return r; };
+const toRow = n => { const r = {}; for (const [k, c] of Object.entries(COLS)) if (n[k] !== undefined) r[c] = n[k]; if (!r.colaborador && colabCol !== true) delete r.colaborador; if (!(Array.isArray(r.rateio) && r.rateio.length)) { if (rateioCol === true) r.rateio = null; else delete r.rateio; } if (!r.data_emissao) r.data_emissao = null; if (!r.vencimento) r.vencimento = null; return r; };
 const fromRow = r => {
   const n = {}; for (const [k, c] of Object.entries(COLS)) n[k] = r[c];
   n.valor = parseFloat(r.valor) || 0; n.dataEmissao = r.data_emissao || ''; n.vencimento = r.vencimento || '';
   for (const k of ['fornecedor', 'empreendimento', 'categoria', 'evento', 'numero', 'cnpj', 'descricao', 'tipoDoc', 'criadoPorEmail', 'colaborador']) n[k] = n[k] || '';
+  n.rateio = Array.isArray(r.rateio) ? r.rateio.filter(x => x && (x.setor || x.valor)).map(x => ({ setor: String(x.setor || ''), valor: +x.valor || 0, colaborador: String(x.colaborador || '') })) : [];
   return n;
 };
 function traduz(err) {
@@ -1532,6 +1571,7 @@ function traduz(err) {
   if (/jwt|session|token/i.test(m)) return 'Sua sessão expirou. Saia e entre de novo.';
   if (/failed to fetch|networkerror|network|load failed/i.test(m)) return 'Sem conexão com a internet. Tente de novo.';
   if (/row-level security|permission|not authorized|unauthorized/i.test(m)) return 'Sem permissão. Confira se você entrou com o seu login.';
+  if (/rateio/i.test(m) && /column|schema cache/i.test(m)) return 'O banco ainda não tem a coluna "rateio" (divisão entre setores). Rode o script 03-rateio.sql no Supabase (SQL Editor) e tente de novo.';
   if (/colaborador/i.test(m) && /column|schema cache/i.test(m)) return 'O banco ainda não tem a coluna "colaborador". Rode o script 02-colaborador.sql no Supabase (SQL Editor) e tente de novo.';
   if (/too large|maximum allowed size/i.test(m)) return 'O arquivo é grande demais.';
   if (/mime type|not supported/i.test(m)) return 'Esse tipo de arquivo não é aceito.';
@@ -1549,7 +1589,7 @@ const SupaStore = {
       out.push(...data);
       if (data.length < 1000) break;
     }
-    if (out.length) colabCol = Object.prototype.hasOwnProperty.call(out[0], 'colaborador');
+    if (out.length) { colabCol = Object.prototype.hasOwnProperty.call(out[0], 'colaborador'); rateioCol = Object.prototype.hasOwnProperty.call(out[0], 'rateio'); }
     this.notes = new Map(out.map(r => [r.id, fromRow(r)]));
     this.emit();
   },
@@ -1610,7 +1650,7 @@ const SupaStore = {
 
 /* ---------- estado ---------- */
 const S = {
-  notes: [], cfg: { empreendimentos: DEFAULT_EMPS.slice(), categorias: DEFAULT_CATS.slice(), eventos: DEFAULT_EVENTOS.slice(), colaboradores: [], orcamentoMensal: 0 },
+  notes: [], cfg: { empreendimentos: DEFAULT_EMPS.slice(), categorias: DEFAULT_CATS.slice(), eventos: DEFAULT_EVENTOS.slice(), colaboradores: [], setores: DEFAULT_SETORES.slice(), orcamentoMensal: 0 },
   month: todayKey(), q: '', emp: '', ev: '', loaded: false, canWrite: true, flashId: null,
   tab: 'notas', evPer: todayKey().slice(0, 4), evSel: null,
   dash: { ano: todayKey().slice(0, 4), mes: '', evento: '', empreendimento: '', categoria: '', status: '' },
@@ -1634,6 +1674,7 @@ const allEmps = () => {
   }
   return [...seen.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 };
+const allSetores = () => (S.cfg.setores && S.cfg.setores.length ? S.cfg.setores : DEFAULT_SETORES);
 const allColabs = () => {
   const seen = new Map();
   for (const e of [...(S.cfg.colaboradores || []), ...S.notes.map(n => n.colaborador)]) { const t = (e || '').trim(); if (t && !seen.has(norm(t))) seen.set(norm(t), t); }
@@ -2012,12 +2053,59 @@ function resetForm() {
   $('#aiStatus').hidden = true; $('#dupWarn').hidden = true; $('#formErr').hidden = true;
   $('#btnSave').disabled = false; $('#btnSave').textContent = 'Salvar nota';
 }
+/* divisão entre setores: manual */
+function rtRowHTML(r = {}) {
+  const setores = allSetores().slice();
+  if (r.setor && !setores.some(x => norm(x) === norm(r.setor))) setores.push(r.setor);
+  return `<select class="in rt-setor" aria-label="Setor">${opt('', 'Setor…', r.setor || '')}${setores.map(x => opt(x, x, r.setor || '')).join('')}</select>
+    <label class="rt-val"><span>R$</span><input class="rt-v" inputmode="decimal" placeholder="0,00" aria-label="Valor do setor" value="${r.valor ? brlNum(r.valor) : ''}"></label>
+    <input class="in rt-colab" list="dlColab" autocomplete="off" placeholder="Nome do colaborador" aria-label="Colaborador" value="${esc(r.colaborador || '')}">
+    <button type="button" class="rt-x" data-rtdel aria-label="Remover linha">✕</button>`;
+}
+function rtFill(rows) {
+  const list = (rows || []).slice(); while (list.length < 3) list.push({});
+  $('#rtGrid').innerHTML = '<span class="rt-h">Setor</span><span class="rt-h">Valor</span><span class="rt-h">Colaborador</span><span class="rt-h"></span>'
+    + list.map(r => `<div class="rt-row" style="display:contents">${rtRowHTML(r)}</div>`).join('');
+  rtStatus();
+}
+function rtRead() {
+  return $$('#rtGrid .rt-row').map(row => ({
+    setor: $('.rt-setor', row).value.trim(),
+    valorTxt: $('.rt-v', row).value.trim(),
+    valor: parseBRL($('.rt-v', row).value),
+    colaborador: $('.rt-colab', row).value.trim().replace(/\s+/g, ' ')
+  })).filter(r => r.setor || r.valorTxt || r.colaborador);
+}
+function rtStatus() {
+  const el = $('#rtSum'); if (!el) return;
+  const rows = rtRead(); const tot = parseBRL($('#f-valor').value);
+  if (!rows.length) { el.textContent = ''; el.className = 'rt-sum'; return; }
+  const soma = rows.reduce((a, r) => a + (isNaN(r.valor) ? 0 : r.valor), 0);
+  if (isNaN(tot) || tot <= 0) { el.textContent = `Divisão: ${brl(soma)}`; el.className = 'rt-sum'; return; }
+  const dif = Math.round((tot - soma) * 100) / 100;
+  if (Math.abs(dif) < 0.01) { el.textContent = `✓ Divisão fecha com o valor da nota (${brl(tot)})`; el.className = 'rt-sum ok'; }
+  else if (dif > 0) { el.textContent = `Divisão ${brl(soma)} de ${brl(tot)} · faltam ${brl(dif)}`; el.className = 'rt-sum bad'; }
+  else { el.textContent = `Divisão ${brl(soma)} passa ${brl(-dif)} do valor da nota`; el.className = 'rt-sum bad'; }
+}
+$('#rtAdd').addEventListener('click', () => { $('#rtGrid').insertAdjacentHTML('beforeend', `<div class="rt-row" style="display:contents">${rtRowHTML()}</div>`); const r = $$('#rtGrid .rt-row').pop(); $('.rt-setor', r).focus(); });
+$('#rtGrid').addEventListener('click', e => {
+  const b = e.target.closest('[data-rtdel]'); if (!b) return;
+  const row = b.closest('.rt-row');
+  if ($$('#rtGrid .rt-row').length > 1) row.remove(); else { $('.rt-setor', row).value = ''; $('.rt-v', row).value = ''; $('.rt-colab', row).value = ''; }
+  rtStatus();
+});
+$('#rtGrid').addEventListener('input', rtStatus);
+$('#rtGrid').addEventListener('change', rtStatus);
+$('#rtGrid').addEventListener('focusout', e => { if (e.target.classList.contains('rt-v')) { const v = parseBRL(e.target.value); if (!isNaN(v) && v > 0) e.target.value = brlNum(v); rtStatus(); } });
+$('#f-valor').addEventListener('input', rtStatus);
+
 function openForm(note) {
   resetForm();
   F.editing = note || null;
   $('#mFormTitle').textContent = note ? 'Editar nota' : 'Nova nota';
   fillFormOptions(note && note.categoria, note && note.evento);
   $('#f-mes').innerHTML = monthOptions(note ? note.mesRef : S.month);
+  rtFill(note && note.rateio);
   if (note) {
     $('#f-valor').value = note.valor ? brlNum(note.valor) : '';
     $('#f-data').value = note.dataEmissao || '';
@@ -2033,6 +2121,7 @@ function openForm(note) {
     F.mesTouched = true;
     if (note.arquivo) showExistingFile(note.arquivo);
   }
+  rtStatus();
   showModal('mForm');
 }
 async function showExistingFile(ref) {
@@ -2581,6 +2670,16 @@ async function saveForm() {
   if (!/^\d{4}-\d{2}$/.test(mesRef)) { formError('Escolha o mês em que a nota entra.'); return; }
   const evento = $('#f-ev').value;
   if (!evento) { formError('Escolha o evento desta nota.'); $('#f-ev').focus(); return; }
+  const rtRows = rtRead();
+  for (const r of rtRows) {
+    if (!r.setor) { formError('Na divisão entre setores, escolha o setor de cada linha preenchida (ou apague a linha).'); return; }
+    if (isNaN(r.valor) || r.valor <= 0) { formError(`Informe o valor do setor ${esc(r.setor)} na divisão.`); return; }
+  }
+  const rateio = rtRows.map(r => ({ setor: r.setor, valor: Math.round(r.valor * 100) / 100, colaborador: (allColabs().find(x => norm(x) === norm(r.colaborador))) || r.colaborador }));
+  if (rateio.length) {
+    const soma = Math.round(rateio.reduce((a, r) => a + r.valor, 0) * 100) / 100;
+    if (Math.abs(soma - Math.round(valor * 100) / 100) >= 0.01) { formError(`A soma da divisão entre setores (${brl(soma)}) precisa ser igual ao valor da nota (${brl(valor)}).`); return; }
+  }
   if (F.ctl) { try { F.ctl.abort(); } catch {} }
   const btn = $('#btnSave'); btn.disabled = true; btn.textContent = 'Salvando…';
   const old = F.editing;
@@ -2604,7 +2703,7 @@ async function saveForm() {
       id: old ? old.id : uid(),
       valor: Math.round(valor * 100) / 100,
       dataEmissao: validISO($('#f-data').value) ? $('#f-data').value : '',
-      mesRef, fornecedor, empreendimento, colaborador,
+      mesRef, fornecedor, empreendimento, colaborador, rateio,
       categoria: $('#f-cat').value || '',
       evento,
       numero: $('#f-numero').value.trim(),
@@ -2842,6 +2941,7 @@ function openView(id) {
     ['Empreendimento', n.empreendimento || '—'],
     ['Evento', n.evento || '—'],
     ['Colaborador', n.colaborador || '—'],
+    ...(n.rateio && n.rateio.length ? [['Divisão entre setores', `<div class="rt-list">${n.rateio.map(r => `<div><b>${esc(r.setor)}${r.colaborador ? ` <span>· ${esc(r.colaborador)}</span>` : ''}</b><b>${brl(r.valor)}</b></div>`).join('')}</div>`, true]] : []),
     ['Categoria', n.categoria || '—'],
     ['Descrição', n.descricao || '—'],
     ['Situação', `<span class="pill ${n.status === 'a_pagar' ? 'a_pagar' : 'pago'}">${n.status === 'a_pagar' ? 'A pagar' : 'Pago'}</span>`, true],
@@ -3216,18 +3316,30 @@ async function gerarXLSX({ filtro = {}, dividir = '' } = {}) {
   ws2['!cols'] = [{ wch: 36 }, { wch: 14 }, { wch: 16 }, { wch: 12 }];
 
   const lead = dividir ? [DIMS[dividir].label] : [];
-  const head = [...lead, 'Data do documento', 'Mês de referência', 'Tipo de documento', 'Nº do documento', 'Fornecedor', 'CNPJ/CPF', 'Empreendimento', 'Evento', 'Colaborador', 'Categoria', 'Descrição', 'Vencimento', 'Situação', 'Valor (R$)'];
+  const head = [...lead, 'Data do documento', 'Mês de referência', 'Tipo de documento', 'Nº do documento', 'Fornecedor', 'CNPJ/CPF', 'Empreendimento', 'Evento', 'Colaborador', 'Divisão entre setores', 'Categoria', 'Descrição', 'Vencimento', 'Situação', 'Valor (R$)'];
   const ordered = dividir ? groupDim(notes, dividir).flatMap(g => g.notes.map(n => ({ n, g: g.k }))) : notes.map(n => ({ n, g: '' }));
-  const rows = [head, ...ordered.map(({ n, g }) => [...(dividir ? [g] : []), dateBR(n.dataEmissao), monthLabel(n.mesRef), n.tipoDoc || '', n.numero || '', n.fornecedor || '', n.cnpj || '', n.empreendimento || '', n.evento || '', n.colaborador || '', n.categoria || '', n.descricao || '', dateBR(n.vencimento), n.status === 'a_pagar' ? 'A pagar' : 'Pago', +n.valor || 0])];
+  const rows = [head, ...ordered.map(({ n, g }) => [...(dividir ? [g] : []), dateBR(n.dataEmissao), monthLabel(n.mesRef), n.tipoDoc || '', n.numero || '', n.fornecedor || '', n.cnpj || '', n.empreendimento || '', n.evento || '', n.colaborador || '', (n.rateio || []).map(r => `${r.setor}: ${brlNum(r.valor)}${r.colaborador ? ' (' + r.colaborador + ')' : ''}`).join(' | '), n.categoria || '', n.descricao || '', dateBR(n.vencimento), n.status === 'a_pagar' ? 'A pagar' : 'Pago', +n.valor || 0])];
   rows.push([]); rows.push([...Array(head.length - 2).fill(''), 'Total', total]);
   const ws = X.utils.aoa_to_sheet(rows);
   const vc = head.length - 1, last = ordered.length + 1, col = X.utils.encode_col(vc);
   const tc = ws[X.utils.encode_cell({ r: last + 1, c: vc })]; if (tc) tc.f = `SUM(${col}2:${col}${last})`;
   for (let r = 1; r <= last + 1; r++) { const c = ws[X.utils.encode_cell({ r, c: vc })]; if (c && c.t === 'n') c.z = '"R$" #,##0.00'; }
-  ws['!cols'] = [...(dividir ? [24] : []), 12, 18, 22, 14, 32, 20, 26, 24, 24, 22, 40, 12, 10, 14].map(w => ({ wch: w }));
+  ws['!cols'] = [...(dividir ? [24] : []), 12, 18, 22, 14, 32, 20, 26, 24, 24, 40, 22, 40, 12, 10, 14].map(w => ({ wch: w }));
   ws['!autofilter'] = { ref: `A1:${col}${last}` };
   X.utils.book_append_sheet(wb, ws2, 'Resumo');
   X.utils.book_append_sheet(wb, ws, 'Notas');
+  const comRt = notes.filter(n => n.rateio && n.rateio.length);
+  if (comRt.length) {
+    const rh = ['Data do documento', 'Fornecedor', 'Nº do documento', 'Evento', 'Setor', 'Colaborador', 'Valor do setor (R$)', 'Valor total da nota (R$)'];
+    const rr = [rh];
+    for (const n of comRt) for (const r of n.rateio) rr.push([dateBR(n.dataEmissao), n.fornecedor || '', n.numero || '', n.evento || '', r.setor, r.colaborador || '', +r.valor || 0, +n.valor || 0]);
+    const bySet = new Map(); for (const n of comRt) for (const r of n.rateio) bySet.set(r.setor, (bySet.get(r.setor) || 0) + (+r.valor || 0));
+    rr.push([]); rr.push(['Total por setor']); for (const [k, v] of [...bySet.entries()].sort((a, b) => b[1] - a[1])) rr.push(['', '', '', '', k, '', Math.round(v * 100) / 100]);
+    const ws3 = X.utils.aoa_to_sheet(rr);
+    for (let r = 1; r < rr.length; r++) for (const c of [6, 7]) { const cell = ws3[X.utils.encode_cell({ r, c })]; if (cell && cell.t === 'n') cell.z = '"R$" #,##0.00'; }
+    ws3['!cols'] = [12, 32, 14, 26, 22, 26, 16, 18].map(w => ({ wch: w }));
+    X.utils.book_append_sheet(wb, ws3, 'Divisão por setor');
+  }
   const out = X.write(wb, { bookType: 'xlsx', type: 'array' });
   await saveFile(`Notas-Logistica-VCA-${filterSlug(filtro, dividir)}.xlsx`, new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
 }
@@ -4699,6 +4811,7 @@ function openSettings() {
   $('#s-budget').value = S.cfg.orcamentoMensal ? brlNum(S.cfg.orcamentoMensal) : '';
   $('#s-emps').value = (S.cfg.empreendimentos || []).join('\n');
   $('#s-colabs').value = allColabs().join('\n');
+  $('#s-setores').value = allSetores().join('\n');
   $('#s-cats').value = allCats().join('\n');
   $('#s-evs').value = (S.cfg.eventos && S.cfg.eventos.length ? S.cfg.eventos : DEFAULT_EVENTOS).join('\n');
   $('#s-pass').value = '';
@@ -4712,9 +4825,10 @@ $('#btnLogout').addEventListener('click', async () => { try { await sb.auth.sign
 $('#btnSaveSet').addEventListener('click', async () => {
   const lines = s => [...new Set(s.split(/\n|;/).map(x => x.trim()).filter(Boolean))];
   const b = parseBRL($('#s-budget').value);
-  const cfg = { empreendimentos: lines($('#s-emps').value), categorias: lines($('#s-cats').value), eventos: lines($('#s-evs').value), colaboradores: lines($('#s-colabs').value), orcamentoMensal: isNaN(b) || b < 0 ? 0 : Math.round(b * 100) / 100 };
+  const cfg = { empreendimentos: lines($('#s-emps').value), categorias: lines($('#s-cats').value), eventos: lines($('#s-evs').value), colaboradores: lines($('#s-colabs').value), setores: lines($('#s-setores').value), orcamentoMensal: isNaN(b) || b < 0 ? 0 : Math.round(b * 100) / 100 };
   if (!cfg.categorias.length) cfg.categorias = DEFAULT_CATS.slice();
   if (!cfg.eventos.length) cfg.eventos = DEFAULT_EVENTOS.slice();
+  if (!cfg.setores.length) cfg.setores = DEFAULT_SETORES.slice();
   const pass = $('#s-pass').value;
   if (pass && pass.length < 8) { toast('A nova senha precisa ter pelo menos 8 caracteres.', 'err'); return; }
   const btn = $('#btnSaveSet'); btn.disabled = true;
@@ -4790,6 +4904,7 @@ function onConfig(c) {
     categorias: Array.isArray(c && c.categorias) && c.categorias.length ? c.categorias : DEFAULT_CATS.slice(),
     eventos: Array.isArray(c && c.eventos) && c.eventos.length ? c.eventos : DEFAULT_EVENTOS.slice(),
     colaboradores: Array.isArray(c && c.colaboradores) ? c.colaboradores : [],
+    setores: Array.isArray(c && c.setores) && c.setores.length ? c.setores : DEFAULT_SETORES.slice(),
     orcamentoMensal: +(c && c.orcamentoMensal) || 0
   };
   if (S.loaded) render();

@@ -430,6 +430,10 @@ textarea.in{width:100%;min-height:110px;resize:vertical;background:var(--bg);lin
 .bar-btn:hover .bar-k{color:var(--neon)}
 .sec-title{font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:6px 0 10px}
 .rep-row{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.ri-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ri-f{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:8px}
+.ri-f .in{width:100%;background:var(--bg)}
+@media (max-width:760px){.ri-grid{grid-template-columns:minmax(0,1fr)}}
 .rel-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
 .rel-form h3{margin-top:22px}
 .rel-form h3:first-child{margin-top:0}
@@ -1673,7 +1677,7 @@ const S = {
   month: todayKey(), q: '', emp: '', ev: '', loaded: false, canWrite: true, flashId: null,
   tab: 'notas', evPer: todayKey().slice(0, 4), evSel: null,
   dash: { ano: todayKey().slice(0, 4), mes: '', evento: '', empreendimento: '', categoria: '', status: '' },
-  rel: { dividir: 'categoria', periodo: todayKey().slice(0, 4), evento: '', empreendimento: '', categoria: '', colaborador: '', status: '' }
+  rel: { dividir: 'categoria', periodo: todayKey().slice(0, 4), evento: '', empreendimento: '', categoria: '', colaborador: '', fornecedor: '', status: '' }
 };
 let store = null;
 const CAP = { sample: null, downloads: null, inViewer: false };
@@ -3059,9 +3063,26 @@ const DIMS = {
   fornecedor: { label: 'Fornecedor', plural: 'fornecedores', key: n => n.fornecedor || '', empty: 'Sem fornecedor' },
   colaborador: { label: 'Colaborador', plural: 'colaboradores', key: n => n.colaborador || '', empty: 'Sem colaborador' }
 };
-const FDIMS = ['evento', 'empreendimento', 'categoria', 'colaborador'];
+const FDIMS = ['evento', 'empreendimento', 'categoria', 'colaborador', 'fornecedor'];
+// Notas com a conta dividida entre colaboradores entram por colaborador só com a parte de cada um.
+function expandColab(notes) {
+  const out = [];
+  for (const n of notes) {
+    const parts = (n.rateio || []).filter(r => r && (r.colaborador || '').trim());
+    if ((n.rateio || []).length < 2 || !parts.length) { out.push(n); continue; }
+    const m = new Map();
+    for (const r of n.rateio) {
+      const nome = (r.colaborador || '').trim() || n.colaborador || '';
+      const k = norm(nome); const g = m.get(k) || { nome, valor: 0, setores: [] };
+      g.valor += +r.valor || 0; if (r.setor) g.setores.push(r.setor); m.set(k, g);
+    }
+    for (const g of m.values()) out.push({ ...n, colaborador: g.nome, valor: Math.round(g.valor * 100) / 100, valorNota: n.valor, parteDe: g.setores.join(', ') });
+  }
+  return out;
+}
 function groupDim(notes, dim) {
   const d = DIMS[dim]; const m = new Map();
+  if (dim === 'colaborador' && !notes.__colab) notes = expandColab(notes);
   for (const n of notes) {
     const raw = String(d.key(n) || '').trim(); const id = raw ? norm(raw) : '';
     let g = m.get(id);
@@ -3074,9 +3095,13 @@ function groupDim(notes, dim) {
 }
 const byDate = (a, b) => (a.mesRef || '').localeCompare(b.mesRef || '') || (a.dataEmissao || '').localeCompare(b.dataEmissao || '');
 function applyFilter(f = {}) {
-  const out = S.notes.filter(n => (!f.periodo || (n.mesRef || '').startsWith(f.periodo))
+  const base = f.colaborador ? expandColab(S.notes) : S.notes;
+  const out = base.filter(n => (!f.periodo || (n.mesRef || '').startsWith(f.periodo))
     && FDIMS.every(d => !f[d] || norm(n[d]) === norm(f[d])) && (!f.status || n.status === f.status));
-  return f.status === 'a_pagar' ? out.sort((a, b) => (a.vencimento || '9999').localeCompare(b.vencimento || '9999')) : out.sort(byDate);
+  if (f.colaborador) out.__colab = true;
+  const r = f.status === 'a_pagar' ? out.sort((a, b) => (a.vencimento || '9999').localeCompare(b.vencimento || '9999')) : out.sort(byDate);
+  if (f.colaborador) r.__colab = true;
+  return r;
 }
 const periodLabel = p => !p ? 'Todo o período' : p.length === 4 ? `Ano de ${p}` : `${cap(monthName(p))} de ${p.slice(0, 4)}`;
 function filterLabel(f = {}) {
@@ -3280,8 +3305,8 @@ async function gerarPDF({ filtro = {}, dividir = '' } = {}) {
   } else {
     if (months > 1) groupTable('mes', 'Por mês');
     for (const d of ['evento', 'empreendimento']) if (!filtro[d]) groupTable(d, 'Por ' + DIMS[d].label.toLowerCase());
-    if (!filtro.colaborador && notes.some(n => n.colaborador)) groupTable('colaborador', 'Por colaborador', 20);
-    groupTable('fornecedor', 'Por fornecedor', 12);
+    if (!filtro.colaborador && notes.some(n => n.colaborador || (n.rateio || []).some(r => r.colaborador))) groupTable('colaborador', 'Por colaborador', 20);
+    if (!filtro.fornecedor) groupTable('fornecedor', 'Por fornecedor', 12);
     if (notes.length >= 5) {
       const top = notes.slice().sort((a, b) => b.valor - a.valor).slice(0, 5);
       section('Cinco maiores despesas', 110);
@@ -3343,9 +3368,9 @@ async function gerarXLSX({ filtro = {}, dividir = '' } = {}) {
   const res = [['Relatório de despesas da Logística · VCA'], [dividir ? `Dividido por ${DIMS[dividir].label.toLowerCase()}` : 'Recorte'], [filterLabel(filtro)], [], ['Total', total], ['Notas', notes.length], ['Ticket médio', total / notes.length], ['Pago', total - sumAberto(notes)], ['A pagar', sumAberto(notes)], []];
   const moneyRows = new Set([4, 6, 7, 8]);
   const dims = [];
-  const temColab = notes.some(n => n.colaborador); const fd = FDIMS.filter(d => d !== 'colaborador' || temColab);
+  const temColab = notes.some(n => n.colaborador || (n.rateio || []).some(r => r.colaborador)); const fd = FDIMS.filter(d => d !== 'fornecedor' && (d !== 'colaborador' || temColab));
   if (dividir) { dims.push(dividir); for (const d of fd) if (d !== dividir && !filtro[d]) dims.push(d); }
-  else { if (new Set(notes.map(n => n.mesRef)).size > 1) dims.push('mes'); for (const d of fd) if (!filtro[d]) dims.push(d); dims.push('fornecedor'); }
+  else { if (new Set(notes.map(n => n.mesRef)).size > 1) dims.push('mes'); for (const d of fd) if (!filtro[d]) dims.push(d); if (!filtro.fornecedor) dims.push('fornecedor'); }
   for (const d of dims) {
     res.push([DIMS[d].label, 'Notas', 'Valor (R$)', '% do total']);
     groupDim(notes, d).forEach(g => res.push([g.k, g.n, g.total, total ? g.total / total : 0]));
@@ -3551,11 +3576,38 @@ function relPresets() {
     { id: 'apagar', t: 'Contas a pagar', d: 'Boletos e faturas em aberto, ordenados por vencimento.', spec: { filtro: { status: 'a_pagar' } } },
     { id: 'ev', t: `Por evento · ${y}`, d: 'Quanto cada evento custou no ano, com os lançamentos de cada um.', spec: { filtro: { periodo: y }, dividir: 'evento' } },
     { id: 'emp', t: `Por empreendimento · ${y}`, d: 'Gastos da logística por obra e empresa do grupo.', spec: { filtro: { periodo: y }, dividir: 'empreendimento' } },
-    { id: 'colab', t: `Por colaborador · ${y}`, d: 'Quanto cada colaborador gastou no ano, com o detalhe de cada nota.', spec: { filtro: { periodo: y }, dividir: 'colaborador' } }
+    { id: 'colab', t: `Por colaborador · ${y}`, d: 'Quanto cada colaborador gastou no ano, com o detalhe de cada nota. Contas divididas entram só com a parte de cada um.', spec: { filtro: { periodo: y }, dividir: 'colaborador' } },
+    { id: 'forn', t: `Por fornecedor · ${y}`, d: 'Quanto foi pago a cada fornecedor no ano, com as notas de cada um.', spec: { filtro: { periodo: y }, dividir: 'fornecedor' } }
   ];
 }
+function relColabs() {
+  const seen = new Map();
+  for (const e of [...allColabs(), ...S.notes.flatMap(n => (n.rateio || []).map(r => r.colaborador))]) { const t = (e || '').trim(); if (t && !seen.has(norm(t))) seen.set(norm(t), t); }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+function relForns() {
+  const seen = new Map();
+  for (const n of S.notes) { const t = (n.fornecedor || '').trim(); if (t && !seen.has(norm(t))) seen.set(norm(t), t); }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+S.ri = { colab: { nome: '', per: todayKey().slice(0, 4) }, forn: { nome: '', per: todayKey().slice(0, 4) } };
+function riSpec(k) {
+  const r = S.ri[k]; const dim = k === 'colab' ? 'colaborador' : 'fornecedor';
+  return { filtro: { periodo: r.per, [dim]: r.nome }, dividir: '' };
+}
+function riCard(k, label, nomes, desc) {
+  const r = S.ri[k];
+  if (r.nome && !nomes.some(x => norm(x) === norm(r.nome))) r.nome = '';
+  const per = [['', 'Todo o período'], ...yearsWithData().map(y => [y, `Ano de ${y}`]), ...monthsWithNotes().map(m => [m, monthLabel(m)])];
+  const l = r.nome ? applyFilter(riSpec(k).filtro) : [];
+  return `<div class="rp ri"><div class="rp-top"><span class="rp-ic">${REL_IC}</span><div><b>Relatório por ${label.toLowerCase()}</b><span>${esc(desc)}</span></div></div>
+    <div class="ri-f"><select class="in" data-rin="${k}" aria-label="${label}">${opt('', `Escolha o ${label.toLowerCase()}…`, r.nome)}${nomes.map(x => opt(x, x, r.nome)).join('')}</select>
+    <select class="in" data-rip="${k}" aria-label="Período">${per.map(([v, t]) => opt(v, t, r.per)).join('')}</select></div>
+    <div class="rp-num">${r.nome ? `<strong>${brl(sum(l))}</strong><span>${l.length} ${l.length === 1 ? 'lançamento' : 'lançamentos'}</span>` : `<span>${nomes.length ? `${nomes.length} ${label === 'Colaborador' ? 'colaboradores' : 'fornecedores'} com lançamentos` : 'Nenhum cadastrado ainda'}</span>`}</div>
+    <div class="rp-acts"><button type="button" class="btn-neon" data-rirep="${k}" data-fmt="pdf" ${l.length ? '' : 'disabled'}>Baixar PDF</button><button type="button" class="btn-ghost" data-rirep="${k}" data-fmt="xlsx" ${l.length ? '' : 'disabled'}>Excel</button></div></div>`;
+}
 function specFromRel() {
-  const R = S.rel; const filtro = { periodo: R.periodo, evento: R.evento, empreendimento: R.empreendimento, categoria: R.categoria, colaborador: R.colaborador, status: R.status };
+  const R = S.rel; const filtro = { periodo: R.periodo, evento: R.evento, empreendimento: R.empreendimento, categoria: R.categoria, colaborador: R.colaborador, fornecedor: R.fornecedor, status: R.status };
   const dividir = R.dividir && !filtro[R.dividir] ? R.dividir : '';
   return { filtro, dividir, titulo: filtro.status === 'a_pagar' && !dividir ? 'Contas a pagar' : dividir ? `Relatório por ${DIMS[dividir].label.toLowerCase()}` : 'Relatório de despesas' };
 }
@@ -3587,6 +3639,11 @@ function renderRel() {
     <div class="view-head"><div><p>Relatórios prontos com um clique, ou monte o seu com filtros. Tudo sai em PDF (com gráficos) ou Excel.</p></div></div>
     <h3 class="sec-title">Prontos para baixar</h3>
     <div class="rp-grid">${presets}</div>
+    <h3 class="sec-title" style="margin-top:26px">Relatório de uma pessoa ou de um fornecedor</h3>
+    <div class="ri-grid">
+      ${riCard('colab', 'Colaborador', relColabs(), 'Todas as notas de um colaborador, inclusive a parte dele nas contas divididas.')}
+      ${riCard('forn', 'Fornecedor', relForns(), 'Tudo o que foi pago a um fornecedor, nota por nota.')}
+    </div>
     <h3 class="sec-title" style="margin-top:26px">Monte o seu relatório</h3>
     <div class="rel-grid">
       <div class="panel rel-form">
@@ -3599,7 +3656,8 @@ function renderRel() {
           <div class="field"><label for="rEv">Evento</label><select id="rEv" class="in">${opt('', 'Todos', R.evento)}${allEvs().map(x => opt(x, x, R.evento)).join('')}</select></div>
           <div class="field"><label for="rEmp">Empreendimento</label><select id="rEmp" class="in">${opt('', 'Todos', R.empreendimento)}${allEmps().map(x => opt(x, x, R.empreendimento)).join('')}</select></div>
           <div class="field"><label for="rCat">Categoria</label><select id="rCat" class="in">${opt('', 'Todas', R.categoria)}${allCats().map(x => opt(x, x, R.categoria)).join('')}</select></div>
-          <div class="field"><label for="rColab">Colaborador</label><select id="rColab" class="in">${opt('', 'Todos', R.colaborador)}${allColabs().map(x => opt(x, x, R.colaborador)).join('')}</select></div>
+          <div class="field"><label for="rColab">Colaborador</label><select id="rColab" class="in">${opt('', 'Todos', R.colaborador)}${relColabs().map(x => opt(x, x, R.colaborador)).join('')}</select></div>
+          <div class="field"><label for="rForn">Fornecedor</label><select id="rForn" class="in">${opt('', 'Todos', R.fornecedor)}${relForns().map(x => opt(x, x, R.fornecedor)).join('')}</select></div>
           <div class="field"><span class="label">Situação</span><div class="chips">${sit.map(([v, l]) => `<button type="button" class="chip${(R.status || '') === v ? ' on' : ''}" data-rsit="${v}">${l}</button>`).join('')}</div></div>
         </div>
       </div>
@@ -3617,7 +3675,7 @@ function renderRel() {
 
 /* ---------- cliques e filtros das novas abas ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-drill],[data-tab],[data-tabgo],[data-ev],[data-evback],[data-evper],[data-evrep],[data-dm],[data-dfil],[data-dclear],[data-dashrep],[data-rdim],[data-relrep],[data-rsit],[data-preset]');
+  const t = e.target.closest('[data-drill],[data-tab],[data-tabgo],[data-ev],[data-evback],[data-evper],[data-evrep],[data-dm],[data-dfil],[data-dclear],[data-dashrep],[data-rdim],[data-relrep],[data-rsit],[data-preset],[data-rirep]');
   if (!t || t.disabled) return;
   const ds = t.dataset;
   if (ds.drill) { openDrill(ds.drill); return; }
@@ -3636,6 +3694,7 @@ document.addEventListener('click', e => {
   if (ds.dashrep) { runRep(ds.dashrep === 'pdf' ? gerarPDF : gerarXLSX, { filtro: dashFiltro() }); return; }
   if ('rdim' in ds) { if (S.rel.dividir === 'ano' && ds.rdim !== 'ano') S.rel.periodo = todayKey().slice(0, 4); S.rel.dividir = ds.rdim; renderRel(); return; }
   if ('rsit' in ds) { S.rel.status = ds.rsit; renderRel(); return; }
+  if (ds.rirep) { runRep(ds.fmt === 'pdf' ? gerarPDF : gerarXLSX, riSpec(ds.rirep)); return; }
   if (ds.preset) { const p = relPresets().find(x => x.id === ds.preset); if (p) runRep(ds.fmt === 'pdf' ? gerarPDF : gerarXLSX, p.spec); return; }
   if (ds.relrep) { runRep(ds.relrep === 'pdf' ? gerarPDF : gerarXLSX, specFromRel()); return; }
 });
@@ -3653,6 +3712,9 @@ document.addEventListener('change', e => {
   else if (id === 'rEmp') { S.rel.empreendimento = v; renderRel(); }
   else if (id === 'rCat') { S.rel.categoria = v; renderRel(); }
   else if (id === 'rColab') { S.rel.colaborador = v; renderRel(); }
+  else if (id === 'rForn') { S.rel.fornecedor = v; renderRel(); }
+  else if (e.target.dataset && e.target.dataset.rin) { S.ri[e.target.dataset.rin].nome = v; renderRel(); }
+  else if (e.target.dataset && e.target.dataset.rip !== undefined && e.target.dataset.rip) { S.ri[e.target.dataset.rip].per = v; renderRel(); }
 });
 
 

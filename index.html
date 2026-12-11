@@ -213,6 +213,34 @@ button{cursor:pointer}
 .bt-top{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
 .bt-top .field{min-width:200px;flex:1}
 .bt-list{display:grid;gap:12px}
+.ex-sheet{max-width:980px}
+.ex-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:4px 0 12px}
+.ex-head b{display:block;font-size:15px}
+.ex-head span{font-size:13px;color:var(--muted)}
+.ex-common{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;padding:12px;border:1px solid var(--line-2);border-radius:14px;background:var(--surface-2)}
+.ex-common .field{margin:0}.ex-common .in{width:100%;background:var(--bg)}
+.ex-common .field:last-child{grid-column:span 3}
+.ex-bar{display:flex;justify-content:flex-end;margin:10px 0 4px}
+.ex-rows{display:flex;flex-direction:column;gap:2px}
+.ex-h,.ex-r{display:grid;grid-template-columns:24px 58px minmax(0,1.6fr) minmax(0,1fr) 132px;gap:8px;align-items:center}
+.ex-h{font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:4px 6px}
+.ex-h .r{text-align:right}
+.ex-r{padding:5px 6px;border-radius:10px}
+.ex-r:nth-child(even){background:var(--surface-2)}
+.ex-r.off{opacity:.45}
+.ex-r input[type=checkbox]{width:17px;height:17px;accent-color:var(--neon);margin:0}
+.ex-d{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}
+.ex-d small{display:block;font-size:11px;color:var(--muted);font-weight:600}
+.ex-e{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ex-e small,.ex-e em{font-size:11px;color:var(--muted);font-style:normal;font-weight:600;padding-left:2px}
+.ex-e em{color:var(--warn)}
+.ex-r .in{width:100%;background:var(--bg);padding:8px 10px;font-size:13px}
+@media (max-width:760px){
+  .ex-common{grid-template-columns:1fr 1fr}.ex-common .field:last-child{grid-column:span 2}
+  .ex-h{display:none}
+  .ex-r{grid-template-columns:24px minmax(0,1fr) 120px;grid-template-areas:"c d v" "c e e" "c k k";padding:8px 6px}
+  .ex-r>input[type=checkbox]{grid-area:c;align-self:start;margin-top:4px}.ex-d{grid-area:d}.ex-e{grid-area:e}.ex-r>select{grid-area:k}.ex-r>.rt-val{grid-area:v}
+}
 .bt-row{border:1px solid var(--line-2);border-radius:14px;padding:12px;background:var(--bg);display:grid;gap:10px}
 .bt-row.off{opacity:.55}
 .bt-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -1232,7 +1260,7 @@ html[data-theme="light"]{--c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a;--c4:#eda100;--c
   <div class="hero" id="hero">
     <span class="hero-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span>
     <div class="hero-txt"><b class="d-only">Arraste aqui a nota, o boleto ou o comprovante</b><b class="m-only">Enviar nota, boleto ou comprovante</b><span>Foto, PDF ou print. A leitura automática preenche valor, fornecedor, data e vencimento.</span></div>
-    <div class="hero-acts"><button type="button" class="btn-ghost" data-act="scan">Escolher arquivo</button><button type="button" class="btn-ghost" data-act="multi">Várias notas</button><button type="button" class="btn-neon" data-act="add">Lançar</button></div>
+    <div class="hero-acts"><button type="button" class="btn-ghost" data-act="scan">Escolher arquivo</button><button type="button" class="btn-ghost" data-act="multi">Várias notas</button><button type="button" class="btn-ghost" data-act="extrato">Extrato de cartão</button><button type="button" class="btn-neon" data-act="add">Lançar</button></div>
   </div>
   <nav id="months" class="months" aria-label="Meses"></nav>
 
@@ -1299,6 +1327,7 @@ html[data-theme="light"]{--c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a;--c4:#eda100;--c
               <button type="button" class="btn-neon" id="btnCam">Tirar foto</button>
               <button type="button" class="btn-ghost" id="btnPick">Escolher arquivo</button>
               <button type="button" class="btn-ghost" id="btnMulti">Várias notas (até 5)</button>
+              <button type="button" class="btn-ghost" id="btnExt">Extrato de cartão</button>
             </div>
           </div>
           <div class="drop-preview" id="dropPreview" hidden>
@@ -1385,6 +1414,43 @@ html[data-theme="light"]{--c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a;--c4:#eda100;--c
       <span id="btInfo" class="bt-msg" style="margin-right:auto"></span>
       <button class="btn-ghost" type="button" data-close>Cancelar</button>
       <button class="btn-neon" type="button" id="btSave" disabled>Salvar notas</button>
+    </div>
+  </div>
+</div>
+
+<!-- Extrato de cartão -->
+<div class="overlay" id="mExt" hidden>
+  <div class="sheet ex-sheet" role="dialog" aria-modal="true" aria-labelledby="mExtTitle">
+    <div class="sheet-head">
+      <h3 id="mExtTitle">Extrato de cartão</h3>
+      <button class="icon-btn" type="button" data-close aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="sheet-body">
+      <input type="file" id="extPick" accept="application/pdf,.pdf,image/*" hidden>
+      <div id="exEmpty" class="bt-empty">
+        <b style="color:var(--fg)">Envie o extrato do cartão</b>
+        <span>Flash e outros cartões corporativos ou de benefício, em PDF ou foto. Cada compra do extrato vira um lançamento, já com a data, o estabelecimento, o valor e o colaborador.</span>
+        <button type="button" class="btn-neon" id="exBtnPick">Escolher o extrato</button>
+      </div>
+      <div class="bt-msg" id="exMsg"></div>
+      <div id="exMain" hidden>
+        <div class="ex-head" id="exHead"></div>
+        <div class="ex-common">
+          <div class="field"><label for="exColab">Colaborador</label><input id="exColab" class="in" list="dlColab" autocomplete="off"></div>
+          <div class="field"><label for="exEv">Evento</label><select id="exEv" class="in"></select></div>
+          <div class="field"><label for="exEmp">Empreendimento</label><input id="exEmp" class="in" list="dlEmp" placeholder="Opcional" autocomplete="off"></div>
+          <div class="field"><label for="exCat">Categoria para todas</label><select id="exCat" class="in"></select></div>
+          <div class="field"><label for="exSit">Situação</label><select id="exSit" class="in"><option value="pago">Pago</option><option value="a_pagar">A pagar</option></select></div>
+          <div class="field"><span class="label">Como lançar</span><div class="rt-modes" id="exModo"><button type="button" class="rt-mode" data-exmodo="cada" aria-pressed="true"><b>Uma por compra</b><span>Cada linha vira um lançamento</span></button><button type="button" class="rt-mode" data-exmodo="total" aria-pressed="false"><b>Só o total</b><span>Um lançamento com a soma</span></button></div></div>
+        </div>
+        <div class="ex-bar"><button type="button" class="rt-add" id="exAll">Marcar / desmarcar todas</button></div>
+        <div class="ex-rows" id="exRows"></div>
+      </div>
+    </div>
+    <div class="sheet-foot">
+      <span id="exTotal" class="bt-msg" style="margin-right:auto;font-weight:800;color:var(--fg)"></span>
+      <button class="btn-ghost" type="button" data-close>Cancelar</button>
+      <button class="btn-neon" type="button" id="exSave" disabled>Lançar</button>
     </div>
   </div>
 </div>
@@ -1502,7 +1568,7 @@ const DEFAULT_EVENTOS = ['LANÇAMENTO','ENTREGAS','EVENTO EXTRA','AÇÃO COMERCI
 const DEFAULT_CATS = ['Hospedagem','Alimentação','Combustível','Passagem aérea','Passagem rodoviária','Locação de veículo','Locação de casa temporária','Viagem aérea VCA','Manutenção','Seguro aeronave','Brindes','Rastreamento e tecnologia','Telefonia e internet','Pedágio e estacionamento','Material e suprimentos','Serviços de terceiros','Taxas e tarifas','Outros'];
 const DEFAULT_SETORES = ['ADMINISTRATIVO','MARKETING','LOGÍSTICA','NOVOS PROJETOS','CONTROLADORIA','CONTABILIDADE'];
 const DEFAULT_EMPS = ['VCA SERVIÇOS DE CONSTRUÇÃO LTDA','VCA CONSTRUTORA - MATRIZ','VCA DONA PETROLINA','VCA KAHAKAI ILHÉUS','VCA KAHAKAI BEACH HOUSE - PORTO SEGURO','VCA DON RESIDENCIAL JUAZEIRO','VCA LUGGI ALAGOINHAS'];
-const TIPOS_DOC = ['Nota fiscal (NF-e / DANFE)','Nota fiscal de serviço (NFS-e)','Cupom fiscal','Boleto','Comprovante de pagamento (PIX, TED, cartão)','Recibo','Fatura','Bilhete de passagem','Reserva / voucher de hospedagem','Contrato / locação','Outro'];
+const TIPOS_DOC = ['Extrato de cartão','Nota fiscal (NF-e / DANFE)','Nota fiscal de serviço (NFS-e)','Cupom fiscal','Boleto','Comprovante de pagamento (PIX, TED, cartão)','Recibo','Fatura','Bilhete de passagem','Reserva / voucher de hospedagem','Contrato / locação','Outro'];
 const TIPO_CURTO = t => ({ 'Nota fiscal (NF-e / DANFE)': 'NF', 'Nota fiscal de serviço (NFS-e)': 'NFS', 'Cupom fiscal': 'Cupom', 'Boleto': 'Boleto', 'Comprovante de pagamento (PIX, TED, cartão)': 'Comprov.', 'Recibo': 'Recibo', 'Fatura': 'Fatura', 'Bilhete de passagem': 'Bilhete', 'Reserva / voucher de hospedagem': 'Reserva', 'Contrato / locação': 'Contrato' }[t] || 'Nº');
 const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const MES_CURTO = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
@@ -2234,6 +2300,7 @@ $('#btnPick').addEventListener('click', () => $('#filePick').click());
 $('#btnSwap').addEventListener('click', () => $('#filePick').click());
 ['fileCam', 'filePick'].forEach(id => $('#' + id).addEventListener('change', e => { const fs = [...(e.target.files || [])]; e.target.value = ''; if (fs.length > 1) { hideModal('mForm'); openBatch(fs); } else if (fs[0]) onFile(fs[0]); }));
 $('#btnMulti').addEventListener('click', () => { hideModal('mForm'); openBatch([]); });
+$('#btnExt').addEventListener('click', () => { hideModal('mForm'); openExtrato(null); });
 const drop = $('#drop');
 ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('drag'); }));
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('drag'); }));
@@ -2262,11 +2329,11 @@ async function pdfLib() {
   if (!lib.GlobalWorkerOptions.workerSrc) lib.GlobalWorkerOptions.workerSrc = CDN.pdfWorker;
   return lib;
 }
-async function renderPdf(blob, { maxPages = 3, width = 1500, text = true } = {}) {
+async function renderPdf(blob, { maxPages = 3, width = 1500, text = true, allText = false } = {}) {
   const lib = await pdfLib();
   const pdf = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
   const canvases = []; let txt = '';
-  const last = Math.min(pdf.numPages, Math.max(maxPages, text ? 6 : 0));
+  const last = Math.min(pdf.numPages, allText ? 40 : Math.max(maxPages, text ? 6 : 0));
   for (let i = 1; i <= last; i++) {
     const page = await pdf.getPage(i);
     if (text) { try { const tc = await page.getTextContent(); txt += tc.items.map(t => t.str).join(' ') + '\n'; } catch {} }
@@ -2299,6 +2366,8 @@ async function onFile(file) {
       try {
         const r = await renderPdf(F.blob, { maxPages: 3, width: 1500 });
         F.pdfCanvases = r.canvases; F.pdfText = r.text;
+        const ex = parseExtrato(r.text);
+        if (ex.itens.length >= 2 && !F.editing) { F.blob = null; F.kind = ''; $('#dropEmpty').hidden = false; $('#dropPreview').hidden = true; hideModal('mForm'); toast('Isso é um extrato: abri o leitor de extrato para lançar cada compra.'); openExtrato(file); return; }
         box.innerHTML = ''; const prev = document.createElement('canvas');
         prev.width = r.canvases[0].width; prev.height = r.canvases[0].height; prev.getContext('2d').drawImage(r.canvases[0], 0, 0);
         box.appendChild(prev);
@@ -2767,7 +2836,7 @@ async function saveForm() {
       atualizadoEm: now
     };
     await store.saveNote(note);
-    if (newFile && old && old.arquivo && old.arquivo.id !== newFile.id) store.deleteFile(old.arquivo);
+    if (newFile && old && old.arquivo && old.arquivo.id !== newFile.id && !S.notes.some(o => o.id !== old.id && o.arquivo && (o.arquivo.path || o.arquivo.id) === (old.arquivo.path || old.arquivo.id))) store.deleteFile(old.arquivo);
     const monthChanged = S.month !== mesRef;
     S.month = mesRef; S.flashId = note.id; S.q = ''; $('#q').value = '';
     if (monthChanged) lastTotal = null;
@@ -2786,6 +2855,220 @@ $('#drillFil').addEventListener('click', () => {
   const d = DRILL.get(drillCur); if (!d || !d.dfil) return;
   const k = d.dfil.dim; S.dash[k] = norm(S.dash[k]) === norm(d.dfil.val) ? '' : d.dfil.val;
   hideModal('mDrill'); renderDash();
+});
+
+/* ---------- extrato de cartão (Flash e outros): cada compra vira um lançamento ---------- */
+const EXT = { file: null, blob: null, fileName: '', emissor: '', pessoa: '', itens: [], modo: 'cada', saving: false, ctl: null };
+const EXT_TIPO = 'Extrato de cartão';
+const titleName = s => String(s || '').toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, w => w.toLowerCase());
+function extCatFor(tipo, estab) {
+  const t = norm(tipo + ' ' + estab), cats = allCats();
+  const pick = re => cats.find(c => re.test(norm(c))) || '';
+  if (/refei|aliment|restaur|lanch|churras|padar|panific|burger|food|gourmet|mercad|hip|super/.test(t)) return pick(/aliment/);
+  if (/combust|posto|auto posto|shell|ipiranga|petrobr/.test(t)) return pick(/combust/);
+  if (/hotel|pousada|hosped|inn\b/.test(t)) return pick(/hosped/);
+  if (/uber|99|taxi|mobilid|locadora|rent/.test(t)) return pick(/loca.*veic/) || '';
+  if (/aereo|latam|gol |azul|passag/.test(t)) return pick(/passagem aer/);
+  return '';
+}
+// Leitura direta do texto do extrato (formato Flash: DATA HORA ESTABELECIMENTO BRA TIPO - R$ VALOR PESSOA PAGAMENTO STATUS)
+function parseExtrato(txt) {
+  const out = { emissor: '', pessoa: '', itens: [] };
+  txt = String(txt || '').replace(/\s+/g, ' ').trim();
+  if (txt.length < 60) return out;
+  const em = txt.match(/^(.{3,80}?)\s+CNPJ\s+[\d./-]{14,20}/i); if (em) out.emissor = em[1].trim();
+  txt = txt.replace(/DATA MOVIMENTA[ÇC][ÃA]O VALOR PESSOA PAGAMENTO PRESTA[ÇC][ÃA]O DE CONTAS/gi, ' ');
+  const re = /(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}:\d{2})\s+([\s\S]+?)\s+([-+])\s*R\$\s*([\d.]+,\d{2})\s+([\s\S]*?)(?=\s\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}\s|$)/g;
+  let m;
+  while ((m = re.exec(txt))) {
+    let desc = m[5].trim(), resto = m[8].trim();
+    let tipo = '', estab = desc;
+    const b = desc.match(/^(.*?)\s+BRA\s+(.+)$/);
+    if (b) { estab = b[1]; tipo = b[2]; } else { const w = desc.match(/^(.*)\s+(\S+)$/); if (w) { estab = w[1]; tipo = w[2]; } }
+    estab = estab.replace(/^[A-Z0-9]{2,8}\s?\*\s?/, '').trim();
+    const st = resto.match(/\s(Pendente|Aprovad[oa]|Conclu[ií]d[oa]|Enviad[oa]|Validad[oa]|Recusad[oa]|Reprovad[oa]|Justificad[oa]|Prestad[oa])\s*$/i);
+    const status = st ? st[1] : ''; if (st) resto = resto.slice(0, st.index).trim();
+    const pg = resto.search(/\s(Cart[ãa]o|Conta|Pix|PIX|Saldo|Transfer|Boleto|Reembolso)\b/);
+    const pessoa = (pg > 0 ? resto.slice(0, pg) : resto).trim();
+    const pagamento = pg > 0 ? resto.slice(pg).trim() : '';
+    const valor = parseBRL(m[7]);
+    if (!(valor > 0)) continue;
+    out.itens.push({ data: `${m[3]}-${m[2]}-${m[1]}`, hora: m[4], estab, tipo, valor, credito: m[6] === '+', pessoa, pagamento, status });
+    if (!out.pessoa && pessoa) out.pessoa = pessoa;
+  }
+  return out;
+}
+function extPrompt(text) {
+  return `Você lê EXTRATOS de cartão corporativo, cartão de benefícios (Flash, Caju, Swile, VR, Alelo etc.), cartão de crédito ou conta bancária para o controle de despesas da Logística da VCA Construtora.
+Responda SOMENTE com linhas de texto, sem explicação e sem markdown, neste formato:
+EMISSOR|nome da empresa que emitiu o extrato
+PESSOA|nome do colaborador dono do cartão/extrato (ou vazio)
+e depois uma linha por COMPRA/DÉBITO:
+AAAA-MM-DD|ESTABELECIMENTO|VALOR|TIPO
+Regras: VALOR com ponto decimal e sem R$ (ex.: 243.61). ESTABELECIMENTO como aparece, sem "BRA" no fim. TIPO é a categoria do extrato (Refeição, Alimentação, Combustível, Mobilidade…) ou vazio. Ignore créditos, recargas, estornos, saldos e totais. Não pule nenhuma compra.
+${text ? '\nTexto do extrato:\n"""\n' + text.slice(0, 16000) + '\n"""' : ''}`;
+}
+function parseExtLines(t) {
+  const out = { emissor: '', pessoa: '', itens: [] };
+  for (const raw of String(t || '').split('\n')) {
+    const p = raw.replace(/^[\s`*-]+/, '').split('|').map(x => x.trim());
+    if (p[0] === 'EMISSOR') { out.emissor = p[1] || ''; continue; }
+    if (p[0] === 'PESSOA') { out.pessoa = p[1] || ''; continue; }
+    if (p.length >= 3 && validISO(p[0])) {
+      const v = parseFloat(String(p[2]).replace(/[^\d.,-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+      if (v > 0) out.itens.push({ data: p[0], hora: '', estab: p[1] || '', tipo: p[3] || '', valor: Math.round(v * 100) / 100, credito: false, pessoa: out.pessoa, pagamento: '', status: '' });
+    }
+  }
+  return out;
+}
+async function extViaIA(text, canvases, signal) {
+  const mode = await aiMode(); if (!mode) throw { code: 'desligada' };
+  const prompt = extPrompt(text.length >= 200 ? text : '');
+  const imgs = text.length >= 200 ? [] : canvases.slice(0, 3);
+  if (!text.length && !imgs.length) throw { code: 'nothing' };
+  if (mode === 'sample') {
+    const images = []; for (const c of imgs) images.push(await shrinkForAI(c, 1568));
+    const r = await CAP.sample(prompt, { images: images.length ? images : undefined, signal, modelTier: 'default', cache: false });
+    return parseExtLines((r && r.text) || '');
+  }
+  const b64 = async b => (await blobToDataURL(b)).split(',')[1];
+  let tipo = 'texto', dados = '', imagens;
+  if (imgs.length) { tipo = 'img'; dados = await b64(await shrinkForAI(imgs[0], 1568)); if (imgs.length > 1) { imagens = []; for (const c of imgs.slice(1)) imagens.push(await b64(await shrinkForAI(c, 1568))); } }
+  const { data, error } = await sb.functions.invoke('ler-nota', { body: { tipo, dados, imagens, prompt } });
+  if (error) throw { code: 'api', message: error.message };
+  if (data && data.error) throw { code: data.error, message: data.detalhe };
+  let d = data; if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return parseExtLines(d); } }
+  let txt = d && (d.texto || d.text || d.resposta || '');
+  if (!txt && d && Array.isArray(d.content)) txt = d.content.filter(c => c && c.type === 'text').map(c => c.text).join('');
+  return parseExtLines(txt);
+}
+function extDup(it) {
+  return S.notes.some(o => o.dataEmissao === it.data && Math.abs((+o.valor || 0) - it.valor) < .005 && (norm(o.fornecedor) === norm(it.estab) || norm(o.descricao).includes(norm(it.hora || '##'))));
+}
+async function openExtrato(file, pre) {
+  if (!S.canWrite) { toast('Você não tem permissão para lançar notas.'); return; }
+  Object.assign(EXT, { file: null, blob: null, fileName: '', emissor: '', pessoa: '', itens: [], modo: 'cada', saving: false });
+  $('#exEv').innerHTML = '<option value="">Escolha o evento…</option>' + allEvs().map(x => `<option>${esc(x)}</option>`).join('');
+  $('#exCat').innerHTML = '<option value="">Categoria de cada compra</option>' + allCats().map(x => `<option>${esc(x)}</option>`).join('');
+  $('#dlEmp').innerHTML = allEmps().map(e => `<option value="${esc(e)}">`).join('');
+  $('#dlColab').innerHTML = allColabs().map(e => `<option value="${esc(e)}">`).join('');
+  $('#exColab').value = ''; $('#exEmp').value = ''; $('#exSit').value = 'pago';
+  $('#exEmpty').hidden = false; $('#exMain').hidden = true; $('#exMsg').textContent = ''; $('#exMsg').className = 'bt-msg';
+  if ($('#mExt').hidden) showModal('mExt');
+  extFoot();
+  if (file) extRead(file, pre); else $('#extPick').click();
+}
+async function extRead(file, pre) {
+  if (file.size > MAX_FILE) { extMsg('Esse arquivo passa de 20 MB.', 'err'); return; }
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+  $('#exEmpty').hidden = true; $('#exMain').hidden = true; extMsg('Lendo o extrato…');
+  if (EXT.ctl) { try { EXT.ctl.abort(); } catch {} }
+  const ctl = EXT.ctl = new AbortController();
+  try {
+    let text = '', canvases = [];
+    if (isPdf) {
+      EXT.blob = file.type === 'application/pdf' ? file : new Blob([file], { type: 'application/pdf' });
+      EXT.fileName = file.name || 'extrato.pdf';
+      const r = await renderPdf(EXT.blob, { maxPages: 3, width: 1500, text: true, allText: true });
+      text = r.text; canvases = r.canvases;
+    } else {
+      EXT.blob = await prepareImage(file);
+      EXT.fileName = (file.name ? file.name.replace(/\.\w+$/, '') : 'extrato-' + todayISO()) + '.jpg';
+      const img = await createImageBitmap(EXT.blob); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); canvases = [c];
+    }
+    let res = pre && pre.itens && pre.itens.length ? pre : parseExtrato(text);
+    let via = 'direto';
+    if (res.itens.length < 1) { res = await extViaIA(text, canvases, ctl.signal); via = 'ia'; }
+    if (ctl.signal.aborted) return;
+    if (!res.itens.length) { $('#exEmpty').hidden = false; extMsg('Não encontrei compras nesse arquivo. Confira se é um extrato e tente de novo.', 'err'); return; }
+    EXT.emissor = res.emissor || ''; EXT.pessoa = res.pessoa || '';
+    EXT.itens = res.itens.map((it, i) => {
+      const dup = extDup(it);
+      return { ...it, id: i + 1, include: !it.credito && !dup, dup, cat: extCatFor(it.tipo, it.estab), estabTxt: titleName(it.estab).replace(/\bLtda\b/i, 'LTDA'), valorTxt: brlNum(it.valor) };
+    });
+    const lista = allColabs(); const w = norm(EXT.pessoa);
+    $('#exColab').value = (w && (lista.find(c => norm(c) === w) || lista.find(c => w.includes(norm(c)) || norm(c).includes(w)))) || titleName(EXT.pessoa);
+    $('#exMain').hidden = false;
+    const dups = EXT.itens.filter(i => i.dup).length;
+    extMsg(`${via === 'ia' ? 'Lido pela IA. ' : ''}${EXT.itens.length} ${EXT.itens.length === 1 ? 'compra encontrada' : 'compras encontradas'}${dups ? ` · ${dups} já ${dups === 1 ? 'lançada antes (desmarquei)' : 'lançadas antes (desmarquei)'}` : ''}. Escolha o evento e confira.`, dups ? 'warn' : '');
+    extRender();
+  } catch (e) {
+    if (ctl.signal.aborted) return;
+    $('#exEmpty').hidden = false;
+    extMsg(e && e.code === 'desligada' ? 'Não consegui ler esse formato direto, e a leitura por IA está desligada.' : 'Não consegui ler esse extrato' + (e && e.message ? ` (${esc(e.message)})` : '') + '. Tente de novo.', 'err');
+  }
+}
+function extMsg(t, cls = '') { const el = $('#exMsg'); el.textContent = t; el.className = 'bt-msg ' + cls; }
+function extRender() {
+  const per = EXT.itens.map(i => i.data).sort();
+  $('#exHead').innerHTML = `<div><b>${esc(EXT.emissor || 'Extrato')}</b><span>${esc(titleName(EXT.pessoa) || '')}${per.length ? ` · ${dateBR(per[0])} a ${dateBR(per[per.length - 1])}` : ''}</span></div>`;
+  $$('#exModo [data-exmodo]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.exmodo === EXT.modo)));
+  const cats = allCats();
+  $('#exRows').innerHTML = `<div class="ex-h"><span></span><span>Data</span><span>Estabelecimento</span><span>Categoria</span><span class="r">Valor</span></div>` + EXT.itens.map(it => `
+    <div class="ex-r${it.include ? '' : ' off'}" data-i="${it.id}">
+      <input type="checkbox" data-xk="include" ${it.include ? 'checked' : ''} aria-label="Lançar esta compra">
+      <span class="ex-d">${dateBR(it.data).slice(0, 5)}<small>${esc(it.hora || '')}</small></span>
+      <span class="ex-e"><input class="in" data-xk="estabTxt" value="${esc(it.estabTxt)}" aria-label="Estabelecimento">${it.dup ? '<em>já lançada</em>' : it.credito ? '<em>crédito</em>' : it.tipo ? `<small>${esc(it.tipo)}</small>` : ''}</span>
+      <select class="in" data-xk="cat" aria-label="Categoria"><option value="">Escolha…</option>${cats.map(c => `<option${c === it.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+      <label class="rt-val"><span>R$</span><input data-xk="valorTxt" inputmode="decimal" value="${esc(it.valorTxt)}" aria-label="Valor"></label>
+    </div>`).join('');
+  extFoot();
+}
+function extSel() { return EXT.itens.filter(i => i.include); }
+function extFoot() {
+  const sel = extSel(); const tot = sel.reduce((a, i) => a + (parseBRL(i.valorTxt) || 0), 0);
+  $('#exTotal').textContent = sel.length ? `${sel.length} ${sel.length === 1 ? 'compra' : 'compras'} · ${brl(tot)}` : '';
+  $('#exSave').disabled = EXT.saving || !sel.length;
+  $('#exSave').textContent = !sel.length ? 'Lançar' : EXT.modo === 'total' ? 'Lançar 1 com o total' : `Lançar ${sel.length} ${sel.length === 1 ? 'compra' : 'compras'}`;
+}
+$('#extPick').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) extRead(f); });
+$('#exBtnPick').addEventListener('click', () => $('#extPick').click());
+$('#mExt').addEventListener('dragover', e => e.preventDefault());
+$('#mExt').addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) extRead(f); });
+$('#exModo').addEventListener('click', e => { const b = e.target.closest('[data-exmodo]'); if (!b) return; EXT.modo = b.dataset.exmodo; $$('#exModo [data-exmodo]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); extFoot(); });
+$('#exCat').addEventListener('change', e => { const v = e.target.value; if (!v) return; EXT.itens.forEach(i => { i.cat = v; }); extRender(); });
+$('#exAll').addEventListener('click', () => { const on = !EXT.itens.every(i => i.include); EXT.itens.forEach(i => { i.include = on; }); extRender(); });
+const extUpd = e => {
+  const row = e.target.closest('[data-i]'); if (!row) return; const it = EXT.itens.find(x => x.id === +row.dataset.i); if (!it) return;
+  const k = e.target.dataset.xk; if (!k) return;
+  if (k === 'include') { it.include = e.target.checked; row.classList.toggle('off', !it.include); }
+  else it[k] = e.target.value;
+  extFoot();
+};
+$('#exRows').addEventListener('input', extUpd);
+$('#exRows').addEventListener('change', extUpd);
+$('#exSave').addEventListener('click', async () => {
+  if (EXT.saving) return;
+  const sel = extSel(); if (!sel.length) return;
+  const evento = $('#exEv').value; if (!evento) { extMsg('Escolha o evento antes de lançar.', 'err'); $('#exEv').focus(); return; }
+  for (const it of sel) { const v = parseBRL(it.valorTxt); if (!(v > 0)) { extMsg(`Confira o valor da compra de ${dateBR(it.data)} (${it.estabTxt}).`, 'err'); return; } }
+  EXT.saving = true; extFoot(); extMsg('Salvando…');
+  const colabIn = $('#exColab').value.trim().replace(/\s+/g, ' ');
+  const colaborador = allColabs().find(x => norm(x) === norm(colabIn)) || colabIn;
+  const empreendimento = $('#exEmp').value.trim();
+  const status = $('#exSit').value === 'a_pagar' ? 'a_pagar' : 'pago';
+  let arquivo = null;
+  if (EXT.blob) { try { arquivo = await store.putFile(EXT.blob, EXT.fileName); } catch {} }
+  const now = new Date().toISOString(); const fim = sel.map(i => i.data).sort();
+  const base = { empreendimento, colaborador, evento, cnpj: '', tipoDoc: EXT_TIPO, vencimento: '', status, arquivo, origem: 'ia', criadoPorEmail: S.userEmail || '', criadoEm: now, atualizadoEm: now, rateio: [] };
+  const notas = EXT.modo === 'total'
+    ? [{ ...base, id: uid(), valor: Math.round(sel.reduce((a, i) => a + parseBRL(i.valorTxt), 0) * 100) / 100, dataEmissao: fim[fim.length - 1], mesRef: fim[fim.length - 1].slice(0, 7),
+        fornecedor: EXT.emissor || 'Extrato de cartão', categoria: $('#exCat').value || (sel.every(i => i.cat === sel[0].cat) ? sel[0].cat : ''), numero: '',
+        descricao: `Extrato ${dateBR(fim[0])} a ${dateBR(fim[fim.length - 1])} · ${sel.length} compras` }]
+    : sel.map(it => ({ ...base, id: uid(), valor: Math.round(parseBRL(it.valorTxt) * 100) / 100, dataEmissao: it.data, mesRef: it.data.slice(0, 7),
+        fornecedor: it.estabTxt.trim(), categoria: it.cat || $('#exCat').value || '', numero: '',
+        descricao: [it.tipo, it.hora ? 'às ' + it.hora : '', it.pagamento.replace(/\s+/g, ' ')].filter(Boolean).join(' · ').slice(0, 140) + (EXT.emissor ? ` · ${EXT.emissor.split(' ')[0]}` : '') }));
+  let ok = 0, tot = 0, erro = '';
+  for (const n of notas) { try { await store.saveNote(n); ok++; tot += n.valor; } catch (e) { erro = (e && e.message) || 'Não consegui salvar.'; break; } }
+  EXT.saving = false;
+  if (!ok && arquivo) store.deleteFile(arquivo);
+  if (erro && ok < notas.length) {
+    if (EXT.modo === 'cada') { const salvas = new Set(sel.slice(0, ok).map(i => i.id)); EXT.itens = EXT.itens.filter(i => !salvas.has(i.id)); }
+    extRender(); extMsg(`Salvei ${ok} de ${notas.length}. ${erro} Tente de novo para lançar o resto.`, 'err'); return;
+  }
+  hideModal('mExt');
+  S.month = notas[notas.length - 1].mesRef; render();
+  toast(`${ok} ${ok === 1 ? 'lançamento salvo' : 'lançamentos salvos'} · <b>+${brl(tot)}</b>${arquivo ? '' : ' (sem o arquivo)'}`);
 });
 
 /* ---------- várias notas de uma vez ---------- */
@@ -3020,7 +3303,7 @@ $('#btnDel').addEventListener('click', async () => {
   const n = viewing; if (!n) return;
   try {
     await store.deleteNote(n.id);
-    if (n.arquivo) store.deleteFile(n.arquivo);
+    if (n.arquivo && !S.notes.some(o => o.id !== n.id && o.arquivo && (o.arquivo.path || o.arquivo.id) === (n.arquivo.path || n.arquivo.id))) store.deleteFile(n.arquivo);
     hideModal('mView'); render();
     toast(`Nota excluída · ${brl(n.valor)} saiu de ${monthName(n.mesRef)}`);
   } catch (e) { toast('Não consegui excluir: ' + esc((e && e.message) || 'tente de novo'), 'err'); }
@@ -4957,6 +5240,7 @@ document.addEventListener('click', e => {
   if (a === 'add') openForm();
   if (a === 'scan') { openForm(); $('#filePick').click(); }
   if (a === 'multi') openBatch([]);
+  if (a === 'extrato') openExtrato(null);
   if (a === 'settings') { hideModal('mForm'); openSettings(); }
   if (a === 'stopai' && F.ctl) F.ctl.abort();
   if (a === 'retryai') runExtraction();

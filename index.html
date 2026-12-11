@@ -2354,7 +2354,7 @@ async function onFile(file) {
   if (file.size > MAX_FILE) { formError('Esse arquivo passa de 20 MB. Envie uma foto menor ou um PDF mais leve.'); return; }
   const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
   if (F.ctl) { try { F.ctl.abort(); } catch {} }
-  F.pdfCanvases = []; F.pdfText = ''; F.fileFailed = false; F.replaced = true;
+  F.pdfCanvases = []; F.pdfText = ''; F.fileFailed = false; F.replaced = true; F.extrato = null; F.extratoFile = null;
   $('#btnSave').textContent = 'Salvar nota';
   $('#dropEmpty').hidden = true; $('#dropPreview').hidden = false;
   $('#pvName').textContent = file.name || (isPdf ? 'nota.pdf' : 'foto da nota');
@@ -2367,7 +2367,7 @@ async function onFile(file) {
         const r = await renderPdf(F.blob, { maxPages: 3, width: 1500 });
         F.pdfCanvases = r.canvases; F.pdfText = r.text;
         const ex = parseExtrato(r.text);
-        if (ex.itens.length >= 2 && !F.editing) { F.blob = null; F.kind = ''; $('#dropEmpty').hidden = false; $('#dropPreview').hidden = true; hideModal('mForm'); toast('Isso é um extrato: abri o leitor de extrato para lançar cada compra.'); openExtrato(file); return; }
+        if (ex.itens.filter(i => !i.credito).length >= 2) { F.extrato = ex; F.extratoFile = file; }
         box.innerHTML = ''; const prev = document.createElement('canvas');
         prev.width = r.canvases[0].width; prev.height = r.canvases[0].height; prev.getContext('2d').drawImage(r.canvases[0], 0, 0);
         box.appendChild(prev);
@@ -2383,7 +2383,7 @@ async function onFile(file) {
       box.innerHTML = ''; const img = new Image(); img.alt = 'Nota fiscal enviada'; img.src = F.objUrl; box.appendChild(img);
     }
     $('#pvName').textContent = F.fileName;
-    runExtraction();
+    if (F.extrato) aplicaExtrato(F.extrato); else runExtraction();
   } catch (e) {
     F.blob = null; F.kind = '';
     $('#dropEmpty').hidden = false; $('#dropPreview').hidden = true;
@@ -2876,7 +2876,7 @@ function parseExtrato(txt) {
   const out = { emissor: '', pessoa: '', itens: [] };
   txt = String(txt || '').replace(/\s+/g, ' ').trim();
   if (txt.length < 60) return out;
-  const em = txt.match(/^(.{3,80}?)\s+CNPJ\s+[\d./-]{14,20}/i); if (em) out.emissor = em[1].trim();
+  const em = txt.match(/^(.{3,80}?)\s+CNPJ\s+([\d./-]{14,20})/i); if (em) { out.emissor = em[1].trim(); out.cnpj = em[2]; }
   txt = txt.replace(/DATA MOVIMENTA[ÇC][ÃA]O VALOR PESSOA PAGAMENTO PRESTA[ÇC][ÃA]O DE CONTAS/gi, ' ');
   const re = /(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}:\d{2})\s+([\s\S]+?)\s+([-+])\s*R\$\s*([\d.]+,\d{2})\s+([\s\S]*?)(?=\s\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}\s|$)/g;
   let m;
@@ -2886,7 +2886,7 @@ function parseExtrato(txt) {
     const b = desc.match(/^(.*?)\s+BRA\s+(.+)$/);
     if (b) { estab = b[1]; tipo = b[2]; } else { const w = desc.match(/^(.*)\s+(\S+)$/); if (w) { estab = w[1]; tipo = w[2]; } }
     estab = estab.replace(/^[A-Z0-9]{2,8}\s?\*\s?/, '').trim();
-    const st = resto.match(/\s(Pendente|Aprovad[oa]|Conclu[ií]d[oa]|Enviad[oa]|Validad[oa]|Recusad[oa]|Reprovad[oa]|Justificad[oa]|Prestad[oa])\s*$/i);
+    const st = resto.match(/\s(Em fechamento|Fechad[oa]|Pendente|Aprovad[oa]|Conclu[ií]d[oa]|Enviad[oa]|Validad[oa]|Recusad[oa]|Reprovad[oa]|Justificad[oa]|Prestad[oa])\s*$/i);
     const status = st ? st[1] : ''; if (st) resto = resto.slice(0, st.index).trim();
     const pg = resto.search(/\s(Cart[ãa]o|Conta|Pix|PIX|Saldo|Transfer|Boleto|Reembolso)\b/);
     const pessoa = (pg > 0 ? resto.slice(0, pg) : resto).trim();
@@ -2997,6 +2997,27 @@ async function extRead(file, pre) {
     $('#exEmpty').hidden = false;
     extMsg(e && e.code === 'desligada' ? 'Não consegui ler esse formato direto, e a leitura por IA está desligada.' : 'Não consegui ler esse extrato' + (e && e.message ? ` (${esc(e.message)})` : '') + '. Tente de novo.', 'err');
   }
+}
+// Extrato enviado no formulário normal: vira UM lançamento com o total (como a leitura que a equipe já usa)
+function aplicaExtrato(ex) {
+  const its = ex.itens.filter(i => !i.credito);
+  const tot = Math.round(its.reduce((a, i) => a + i.valor, 0) * 100) / 100;
+  const datas = its.map(i => i.data).sort(); const ini = datas[0], fim = datas[datas.length - 1];
+  const tipos = new Map(); its.forEach(i => { const k = norm(i.tipo); if (k) tipos.set(k, (tipos.get(k) || 0) + i.valor); });
+  const tipoTop = [...tipos.entries()].sort((a, b) => b[1] - a[1])[0];
+  const tipoNome = tipoTop ? (its.find(i => norm(i.tipo) === tipoTop[0]) || {}).tipo || '' : '';
+  const cat = extCatFor(tipoNome, its.map(i => i.estab).join(' '));
+  const isFlash = /flash/i.test(ex.emissor || '');
+  const tipoForn = /refei|aliment/i.test(tipoNome) ? 'ALIMENTAÇÃO' : String(tipoNome || '').toUpperCase();
+  const fornecedor = (isFlash ? 'CARTÃO FLASH' : ('CARTÃO ' + String((ex.emissor || '').split(/\s+/)[0] || '').toUpperCase()).trim()) + (tipoForn ? ' ' + tipoForn : '');
+  applyExtraction({ valor_total: tot, data_emissao: fim, fornecedor, cnpj: ex.cnpj || '', tipo_documento: EXT_TIPO, situacao: 'pago', categoria: cat,
+    descricao: `Extrato ${dateBR(ini).slice(0, 5)} a ${dateBR(fim)} · ${its.length} compras` });
+  if (ex.pessoa && !F.touched.has('colaborador') && !$('#f-colab').value.trim()) {
+    const w = norm(ex.pessoa), lista = allColabs();
+    $('#f-colab').value = lista.find(c => norm(c) === w) || lista.find(c => w.includes(norm(c)) || norm(c).includes(w)) || String(ex.pessoa).toUpperCase();
+    $('#f-colab').closest('.field').classList.add('ai');
+  }
+  setAI('done', `Extrato lido direto do PDF: <b>${its.length} compras</b> de ${dateBR(ini)} a ${dateBR(fim)}, somando <b>${brl(tot)}</b>. Vai como um lançamento só. Escolha o evento e salve.<br><button type="button" data-act="extitens">Prefiro lançar cada compra separada</button>`);
 }
 function extMsg(t, cls = '') { const el = $('#exMsg'); el.textContent = t; el.className = 'bt-msg ' + cls; }
 function extRender() {
@@ -5241,6 +5262,7 @@ document.addEventListener('click', e => {
   if (a === 'scan') { openForm(); $('#filePick').click(); }
   if (a === 'multi') openBatch([]);
   if (a === 'extrato') openExtrato(null);
+  if (a === 'extitens' && F.extratoFile) { const f = F.extratoFile; hideModal('mForm'); openExtrato(f); }
   if (a === 'settings') { hideModal('mForm'); openSettings(); }
   if (a === 'stopai' && F.ctl) F.ctl.abort();
   if (a === 'retryai') runExtraction();

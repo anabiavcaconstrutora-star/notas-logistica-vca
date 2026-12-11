@@ -269,6 +269,17 @@ button{cursor:pointer}
 .field.span2{grid-column:1/-1}
 /* divisão entre setores (rateio) */
 .rt{border:1px solid var(--line-2);border-radius:14px;padding:12px 12px 10px;background:var(--surface-2)}
+.rt-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rt-mode{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--bg);border:1.5px solid var(--line-2);border-radius:12px;padding:10px 12px;color:var(--fg)}
+.rt-mode b{font-size:13.5px}
+.rt-mode span{font-size:11.5px;color:var(--muted);font-weight:600}
+.rt-mode:hover{border-color:var(--neon)}
+.rt-mode[aria-pressed="true"]{border-color:var(--neon);background:var(--neon-soft)}
+.rt-mode[aria-pressed="true"] b{color:var(--neon)}
+#rtBody{margin-top:12px}
+.rt-grid.one{grid-template-columns:minmax(0,1.15fr) minmax(0,.8fr) minmax(0,1.3fr)}
+.rt-grid.one .rt-x{display:none}
+.rt-val.ro input{color:var(--muted)}
 .rt-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .rt-top small{font-size:11.5px;color:var(--muted);font-weight:600}
 .rt-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.8fr) minmax(0,1.3fr) 34px;gap:6px 8px;align-items:center}
@@ -288,6 +299,8 @@ button{cursor:pointer}
 .rt-list div{display:flex;justify-content:space-between;gap:12px}
 .rt-list span{color:var(--muted)}
 @media (max-width:640px){
+  .rt-modes{grid-template-columns:1fr}
+  .rt-grid.one{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .rt-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 34px}
   .rt-h:nth-child(3){display:none}
   .rt-grid .rt-row:not(:last-child) .rt-x{margin-bottom:6px}
@@ -1299,9 +1312,15 @@ html[data-theme="light"]{--c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a;--c4:#eda100;--c
           <div class="money-in"><span>R$</span><input id="f-valor" inputmode="decimal" placeholder="0,00"></div>
         </div>
         <div class="field span2 rt" data-f="rateio">
-          <div class="rt-top"><span class="label">Divisão entre setores</span><small>Opcional · preencha à mão quando o valor for dividido</small></div>
-          <div class="rt-grid" id="rtGrid"></div>
-          <div class="rt-foot"><button type="button" class="rt-add" id="rtAdd">+ Adicionar setor</button><span class="rt-sum" id="rtSum"></span></div>
+          <div class="rt-top"><span class="label">De quem é a conta?</span><small>Opcional · preenchido à mão</small></div>
+          <div class="rt-modes" role="group" aria-label="De quem é a conta">
+            <button type="button" class="rt-mode" data-rtmode="dividir" aria-pressed="false"><b>Dividir conta</b><span>Entre setores e colaboradores</span></button>
+            <button type="button" class="rt-mode" data-rtmode="colab" aria-pressed="false"><b>Colaborador específico</b><span>O valor inteiro fica com uma pessoa</span></button>
+          </div>
+          <div id="rtBody" hidden>
+            <div class="rt-grid" id="rtGrid"></div>
+            <div class="rt-foot" id="rtFoot"><button type="button" class="rt-add" id="rtAdd">+ Adicionar setor</button><span class="rt-sum" id="rtSum"></span></div>
+          </div>
         </div>
         <div class="field" data-f="dataEmissao"><label for="f-data">Data do documento</label><input id="f-data" class="in" type="date"></div>
         <div class="field" data-f="mesRef"><label for="f-mes">Entra no mês</label><select id="f-mes" class="in"></select></div>
@@ -2053,20 +2072,36 @@ function resetForm() {
   $('#aiStatus').hidden = true; $('#dupWarn').hidden = true; $('#formErr').hidden = true;
   $('#btnSave').disabled = false; $('#btnSave').textContent = 'Salvar nota';
 }
-/* divisão entre setores: manual */
-function rtRowHTML(r = {}) {
+/* de quem é a conta: dividir entre setores ou colaborador específico (manual) */
+let rtMode = '';
+function rtRowHTML(r = {}, one = false) {
   const setores = allSetores().slice();
   if (r.setor && !setores.some(x => norm(x) === norm(r.setor))) setores.push(r.setor);
-  return `<select class="in rt-setor" aria-label="Setor">${opt('', 'Setor…', r.setor || '')}${setores.map(x => opt(x, x, r.setor || '')).join('')}</select>
-    <label class="rt-val"><span>R$</span><input class="rt-v" inputmode="decimal" placeholder="0,00" aria-label="Valor do setor" value="${r.valor ? brlNum(r.valor) : ''}"></label>
-    <input class="in rt-colab" list="dlColab" autocomplete="off" placeholder="Nome do colaborador" aria-label="Colaborador" value="${esc(r.colaborador || '')}">
+  return `<select class="in rt-setor" aria-label="Setor">${opt('', one ? 'Setor (opcional)' : 'Setor…', r.setor || '')}${setores.map(x => opt(x, x, r.setor || '')).join('')}</select>
+    <label class="rt-val${one ? ' ro' : ''}"><span>R$</span><input class="rt-v" inputmode="decimal" placeholder="0,00" aria-label="Valor" ${one ? 'readonly tabindex="-1"' : ''} value="${r.valor ? brlNum(r.valor) : ''}"></label>
+    <input class="in rt-colab" list="dlColab" autocomplete="off" placeholder="${one ? 'Nome do colaborador' : 'Nome do colaborador'}" aria-label="Colaborador" value="${esc(r.colaborador || '')}">
     <button type="button" class="rt-x" data-rtdel aria-label="Remover linha">✕</button>`;
 }
-function rtFill(rows) {
-  const list = (rows || []).slice(); while (list.length < 3) list.push({});
-  $('#rtGrid').innerHTML = '<span class="rt-h">Setor</span><span class="rt-h">Valor</span><span class="rt-h">Colaborador</span><span class="rt-h"></span>'
-    + list.map(r => `<div class="rt-row" style="display:contents">${rtRowHTML(r)}</div>`).join('');
+function rtSetMode(mode, rows) {
+  const keep = rows || rtRead().map(r => ({ setor: r.setor, valor: isNaN(r.valor) ? 0 : r.valor, colaborador: r.colaborador }));
+  rtMode = mode;
+  $$('.rt-mode').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.rtmode === mode)));
+  $('#rtBody').hidden = !mode;
+  const grid = $('#rtGrid');
+  if (!mode) { grid.innerHTML = ''; rtStatus(); return; }
+  const one = mode === 'colab';
+  grid.classList.toggle('one', one);
+  $('#rtAdd').hidden = one;
+  const list = one ? [keep.find(r => r.colaborador || r.setor) || {}] : keep.slice();
+  if (!one) while (list.length < 3) list.push({});
+  grid.innerHTML = `<span class="rt-h">Setor</span><span class="rt-h">Valor</span><span class="rt-h">Colaborador</span>${one ? '' : '<span class="rt-h"></span>'}`
+    + list.map(r => `<div class="rt-row" style="display:contents">${rtRowHTML(r, one)}</div>`).join('');
   rtStatus();
+}
+function rtFill(rows) {
+  rows = rows || [];
+  const mode = !rows.length ? '' : rows.length === 1 ? 'colab' : 'dividir';
+  rtSetMode(mode, rows);
 }
 function rtRead() {
   return $$('#rtGrid .rt-row').map(row => ({
@@ -2078,7 +2113,12 @@ function rtRead() {
 }
 function rtStatus() {
   const el = $('#rtSum'); if (!el) return;
-  const rows = rtRead(); const tot = parseBRL($('#f-valor').value);
+  const tot = parseBRL($('#f-valor').value);
+  if (rtMode === 'colab') {
+    const v = $('#rtGrid .rt-v'); if (v) v.value = !isNaN(tot) && tot > 0 ? brlNum(tot) : '';
+    el.textContent = ''; return;
+  }
+  const rows = rtRead();
   if (!rows.length) { el.textContent = ''; el.className = 'rt-sum'; return; }
   const soma = rows.reduce((a, r) => a + (isNaN(r.valor) ? 0 : r.valor), 0);
   if (isNaN(tot) || tot <= 0) { el.textContent = `Divisão: ${brl(soma)}`; el.className = 'rt-sum'; return; }
@@ -2087,6 +2127,7 @@ function rtStatus() {
   else if (dif > 0) { el.textContent = `Divisão ${brl(soma)} de ${brl(tot)} · faltam ${brl(dif)}`; el.className = 'rt-sum bad'; }
   else { el.textContent = `Divisão ${brl(soma)} passa ${brl(-dif)} do valor da nota`; el.className = 'rt-sum bad'; }
 }
+$$('.rt-mode').forEach(b => b.addEventListener('click', () => rtSetMode(rtMode === b.dataset.rtmode ? '' : b.dataset.rtmode)));
 $('#rtAdd').addEventListener('click', () => { $('#rtGrid').insertAdjacentHTML('beforeend', `<div class="rt-row" style="display:contents">${rtRowHTML()}</div>`); const r = $$('#rtGrid .rt-row').pop(); $('.rt-setor', r).focus(); });
 $('#rtGrid').addEventListener('click', e => {
   const b = e.target.closest('[data-rtdel]'); if (!b) return;
@@ -2094,9 +2135,9 @@ $('#rtGrid').addEventListener('click', e => {
   if ($$('#rtGrid .rt-row').length > 1) row.remove(); else { $('.rt-setor', row).value = ''; $('.rt-v', row).value = ''; $('.rt-colab', row).value = ''; }
   rtStatus();
 });
-$('#rtGrid').addEventListener('input', rtStatus);
+$('#rtGrid').addEventListener('input', e => { if (!e.target.classList.contains('rt-v') || rtMode !== 'colab') rtStatus(); });
 $('#rtGrid').addEventListener('change', rtStatus);
-$('#rtGrid').addEventListener('focusout', e => { if (e.target.classList.contains('rt-v')) { const v = parseBRL(e.target.value); if (!isNaN(v) && v > 0) e.target.value = brlNum(v); rtStatus(); } });
+$('#rtGrid').addEventListener('focusout', e => { if (e.target.classList.contains('rt-v') && rtMode !== 'colab') { const v = parseBRL(e.target.value); if (!isNaN(v) && v > 0) e.target.value = brlNum(v); rtStatus(); } });
 $('#f-valor').addEventListener('input', rtStatus);
 
 function openForm(note) {
@@ -2670,12 +2711,15 @@ async function saveForm() {
   if (!/^\d{4}-\d{2}$/.test(mesRef)) { formError('Escolha o mês em que a nota entra.'); return; }
   const evento = $('#f-ev').value;
   if (!evento) { formError('Escolha o evento desta nota.'); $('#f-ev').focus(); return; }
-  const rtRows = rtRead();
+  const rtRows = rtMode === 'colab' ? rtRead().map(r => ({ ...r, valor: valor })) : rtMode === 'dividir' ? rtRead() : [];
+  if (rtMode === 'colab' && !(rtRows[0] && rtRows[0].colaborador)) { formError('Informe o nome do colaborador que fica com esta conta (ou desmarque "Colaborador específico").'); return; }
+  if (rtMode === 'dividir' && !rtRows.length) { formError('Preencha pelo menos um setor na divisão da conta (ou desmarque "Dividir conta").'); return; }
+  if (rtMode === 'colab') rtRows.forEach(r => { if (!r.setor) r.setor = '—'; });
   for (const r of rtRows) {
     if (!r.setor) { formError('Na divisão entre setores, escolha o setor de cada linha preenchida (ou apague a linha).'); return; }
     if (isNaN(r.valor) || r.valor <= 0) { formError(`Informe o valor do setor ${esc(r.setor)} na divisão.`); return; }
   }
-  const rateio = rtRows.map(r => ({ setor: r.setor, valor: Math.round(r.valor * 100) / 100, colaborador: (allColabs().find(x => norm(x) === norm(r.colaborador))) || r.colaborador }));
+  const rateio = rtRows.map(r => ({ setor: r.setor === '—' ? '' : r.setor, valor: Math.round(r.valor * 100) / 100, colaborador: (allColabs().find(x => norm(x) === norm(r.colaborador))) || r.colaborador }));
   if (rateio.length) {
     const soma = Math.round(rateio.reduce((a, r) => a + r.valor, 0) * 100) / 100;
     if (Math.abs(soma - Math.round(valor * 100) / 100) >= 0.01) { formError(`A soma da divisão entre setores (${brl(soma)}) precisa ser igual ao valor da nota (${brl(valor)}).`); return; }
@@ -2703,7 +2747,7 @@ async function saveForm() {
       id: old ? old.id : uid(),
       valor: Math.round(valor * 100) / 100,
       dataEmissao: validISO($('#f-data').value) ? $('#f-data').value : '',
-      mesRef, fornecedor, empreendimento, colaborador, rateio,
+      mesRef, fornecedor, empreendimento, colaborador: colaborador || (rtMode === 'colab' && rateio[0] ? rateio[0].colaborador : ''), rateio,
       categoria: $('#f-cat').value || '',
       evento,
       numero: $('#f-numero').value.trim(),
@@ -2941,7 +2985,8 @@ function openView(id) {
     ['Empreendimento', n.empreendimento || '—'],
     ['Evento', n.evento || '—'],
     ['Colaborador', n.colaborador || '—'],
-    ...(n.rateio && n.rateio.length ? [['Divisão entre setores', `<div class="rt-list">${n.rateio.map(r => `<div><b>${esc(r.setor)}${r.colaborador ? ` <span>· ${esc(r.colaborador)}</span>` : ''}</b><b>${brl(r.valor)}</b></div>`).join('')}</div>`, true]] : []),
+    ...(n.rateio && n.rateio.length === 1 ? [['Conta de', `<b>${esc(n.rateio[0].colaborador || '—')}</b>${n.rateio[0].setor ? ` <span style="color:var(--muted)">· ${esc(n.rateio[0].setor)}</span>` : ''}`, true]] : []),
+    ...(n.rateio && n.rateio.length > 1 ? [['Divisão entre setores', `<div class="rt-list">${n.rateio.map(r => `<div><b>${esc(r.setor)}${r.colaborador ? ` <span>· ${esc(r.colaborador)}</span>` : ''}</b><b>${brl(r.valor)}</b></div>`).join('')}</div>`, true]] : []),
     ['Categoria', n.categoria || '—'],
     ['Descrição', n.descricao || '—'],
     ['Situação', `<span class="pill ${n.status === 'a_pagar' ? 'a_pagar' : 'pago'}">${n.status === 'a_pagar' ? 'A pagar' : 'Pago'}</span>`, true],
@@ -3316,9 +3361,9 @@ async function gerarXLSX({ filtro = {}, dividir = '' } = {}) {
   ws2['!cols'] = [{ wch: 36 }, { wch: 14 }, { wch: 16 }, { wch: 12 }];
 
   const lead = dividir ? [DIMS[dividir].label] : [];
-  const head = [...lead, 'Data do documento', 'Mês de referência', 'Tipo de documento', 'Nº do documento', 'Fornecedor', 'CNPJ/CPF', 'Empreendimento', 'Evento', 'Colaborador', 'Divisão entre setores', 'Categoria', 'Descrição', 'Vencimento', 'Situação', 'Valor (R$)'];
+  const head = [...lead, 'Data do documento', 'Mês de referência', 'Tipo de documento', 'Nº do documento', 'Fornecedor', 'CNPJ/CPF', 'Empreendimento', 'Evento', 'Colaborador', 'Divisão da conta', 'Categoria', 'Descrição', 'Vencimento', 'Situação', 'Valor (R$)'];
   const ordered = dividir ? groupDim(notes, dividir).flatMap(g => g.notes.map(n => ({ n, g: g.k }))) : notes.map(n => ({ n, g: '' }));
-  const rows = [head, ...ordered.map(({ n, g }) => [...(dividir ? [g] : []), dateBR(n.dataEmissao), monthLabel(n.mesRef), n.tipoDoc || '', n.numero || '', n.fornecedor || '', n.cnpj || '', n.empreendimento || '', n.evento || '', n.colaborador || '', (n.rateio || []).map(r => `${r.setor}: ${brlNum(r.valor)}${r.colaborador ? ' (' + r.colaborador + ')' : ''}`).join(' | '), n.categoria || '', n.descricao || '', dateBR(n.vencimento), n.status === 'a_pagar' ? 'A pagar' : 'Pago', +n.valor || 0])];
+  const rows = [head, ...ordered.map(({ n, g }) => [...(dividir ? [g] : []), dateBR(n.dataEmissao), monthLabel(n.mesRef), n.tipoDoc || '', n.numero || '', n.fornecedor || '', n.cnpj || '', n.empreendimento || '', n.evento || '', n.colaborador || '', (n.rateio || []).length === 1 ? `Conta de ${n.rateio[0].colaborador}${n.rateio[0].setor ? ' (' + n.rateio[0].setor + ')' : ''}` : (n.rateio || []).map(r => `${r.setor}: ${brlNum(r.valor)}${r.colaborador ? ' (' + r.colaborador + ')' : ''}`).join(' | '), n.categoria || '', n.descricao || '', dateBR(n.vencimento), n.status === 'a_pagar' ? 'A pagar' : 'Pago', +n.valor || 0])];
   rows.push([]); rows.push([...Array(head.length - 2).fill(''), 'Total', total]);
   const ws = X.utils.aoa_to_sheet(rows);
   const vc = head.length - 1, last = ordered.length + 1, col = X.utils.encode_col(vc);
@@ -3330,15 +3375,15 @@ async function gerarXLSX({ filtro = {}, dividir = '' } = {}) {
   X.utils.book_append_sheet(wb, ws, 'Notas');
   const comRt = notes.filter(n => n.rateio && n.rateio.length);
   if (comRt.length) {
-    const rh = ['Data do documento', 'Fornecedor', 'Nº do documento', 'Evento', 'Setor', 'Colaborador', 'Valor do setor (R$)', 'Valor total da nota (R$)'];
+    const rh = ['Data do documento', 'Fornecedor', 'Nº do documento', 'Evento', 'Setor', 'Colaborador', 'Valor da parte (R$)', 'Valor total da nota (R$)'];
     const rr = [rh];
-    for (const n of comRt) for (const r of n.rateio) rr.push([dateBR(n.dataEmissao), n.fornecedor || '', n.numero || '', n.evento || '', r.setor, r.colaborador || '', +r.valor || 0, +n.valor || 0]);
-    const bySet = new Map(); for (const n of comRt) for (const r of n.rateio) bySet.set(r.setor, (bySet.get(r.setor) || 0) + (+r.valor || 0));
+    for (const n of comRt) for (const r of n.rateio) rr.push([dateBR(n.dataEmissao), n.fornecedor || '', n.numero || '', n.evento || '', r.setor || '(sem setor)', r.colaborador || '', +r.valor || 0, +n.valor || 0]);
+    const bySet = new Map(); for (const n of comRt) for (const r of n.rateio) bySet.set(r.setor || '(sem setor)', (bySet.get(r.setor) || 0) + (+r.valor || 0));
     rr.push([]); rr.push(['Total por setor']); for (const [k, v] of [...bySet.entries()].sort((a, b) => b[1] - a[1])) rr.push(['', '', '', '', k, '', Math.round(v * 100) / 100]);
     const ws3 = X.utils.aoa_to_sheet(rr);
     for (let r = 1; r < rr.length; r++) for (const c of [6, 7]) { const cell = ws3[X.utils.encode_cell({ r, c })]; if (cell && cell.t === 'n') cell.z = '"R$" #,##0.00'; }
     ws3['!cols'] = [12, 32, 14, 26, 22, 26, 16, 18].map(w => ({ wch: w }));
-    X.utils.book_append_sheet(wb, ws3, 'Divisão por setor');
+    X.utils.book_append_sheet(wb, ws3, 'Divisão da conta');
   }
   const out = X.write(wb, { bookType: 'xlsx', type: 'array' });
   await saveFile(`Notas-Logistica-VCA-${filterSlug(filtro, dividir)}.xlsx`, new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
